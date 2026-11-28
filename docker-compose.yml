@@ -1,0 +1,17 @@
+services:
+  expense-tracker:
+    build: .
+    image: expense-tracker:latest
+    container_name: expense-tracker
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"     # cloudflared → http://localhost:8001 (Portfolio Tracker keeps 8000)
+    volumes:
+      - ./data:/data              # app.db, nightly backups, secret.key
+    environment:
+      TZ: Asia/Kolkata
+      ET_COOKIE_SECURE: "true"    # served over HTTPS by Cloudflare Tunnel
+      ET_SESSION_DAYS: "90"
+      ET_FX_ONLINE: "true"        # exchange rates (milestone M3); only fetched when a foreign currency is used
+      PUID: "10001"
+      PGID: "10001"
