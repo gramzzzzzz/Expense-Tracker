@@ -15,3 +15,9 @@ services:
       ET_FX_ONLINE: "true"        # exchange rates (milestone M3); only fetched when a foreign currency is used
       PUID: "10001"
       PGID: "10001"
+    networks:
+      - shared
+
+networks:
+  shared:
+    external: true
