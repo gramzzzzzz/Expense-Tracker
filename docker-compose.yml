@@ -4,8 +4,8 @@ services:
     image: expense-tracker:latest
     container_name: expense-tracker
     restart: unless-stopped
-    ports:
-      - "8001:8000"     # cloudflared → http://localhost:8001 (Portfolio Tracker keeps 8000)
+#    ports:
+#      - "8001:8001"     # cloudflared → http://localhost:8001 (Portfolio Tracker keeps 8000)
     volumes:
       - ./data:/data              # app.db, nightly backups, secret.key
     environment:
