@@ -28,6 +28,7 @@ COPY backend/app ./app
 COPY --from=ui /ui/dist ./static
 COPY --from=test /app/requirements.txt /tmp/tested
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod 755 /usr/local/bin/docker-entrypoint.sh
 ENTRYPOINT ["docker-entrypoint.sh"]
 VOLUME ["/data"]
 EXPOSE 8000
