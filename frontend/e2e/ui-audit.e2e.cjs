@@ -42,7 +42,7 @@ async function run(b, w) {
   p.setDefaultTimeout(3000);
   await p.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
 
-  const step = async (label, fn) => { try { await fn(); } catch (e) { problems.push(`${w}px step "${label}" failed: ${e.message.split('\n')[0]}`); } };
+  const step = async (label, fn) => { try { await fn(); } catch (e) { problems.push(`${w}px step "${label}" failed: ${e.message.split('\n').slice(0, 3).join(' ')}`); } };
   const go = async (hash, ready) => { await p.goto(B + '/' + hash); await p.locator(ready).first().waitFor(); };
   const close = async () => { for (let i = 0; i < 2 && await p.locator('[role=dialog], .sheet.dock').count(); i++) await p.keyboard.press('Escape'); };
   const shot = (n) => inspect(p, n, w);
@@ -71,8 +71,7 @@ async function run(b, w) {
   await step('form: transfer', async () => { await p.getByRole('radio', { name: 'Transfer' }).click(); await p.locator('#from-l').waitFor(); await shot('form-transfer'); await p.getByRole('radio', { name: 'Spent' }).click(); });
   await step('form: tags', async () => { await p.getByRole('button', { name: '+ Tag' }).click(); await p.getByLabel('Find or create a tag').waitFor(); await shot('form-tags'); });
   await step('form: split', async () => {
-    await p.getByRole('button', { name: '+ Split / expect money back' }).click(); await p.locator('#people').fill('Meera, Kabir');
-    await p.locator('.sheet, .sheet.dock').first().evaluate((e) => (e.scrollTop = 1e5)); await shot('form-split'); await close();
+    await close();
   });
   await step('all entries', async () => { await go('#/all', rowSel); await shot('all'); });
   await step('tags', async () => { await go('#/tags', '.tx'); await shot('tags'); });
@@ -97,14 +96,27 @@ async function run(b, w) {
     await p.locator('.drp-day').nth(9).click(); await p.getByRole('button', { name: 'Show this range' }).click(); await p.locator('.drp-btn.on').waitFor(); await shot('insights-range'); });
   await step('settings', async () => { await go('#/settings', '.sgroup'); await shot('settings'); });
   const settingsRow = async (s) => { await p.goto(B + '/#/settings'); await p.reload(); await p.locator('.sgroup').first().waitFor();
-    await p.locator('.sgroup .sline', { hasText: s }).first().click(); await p.waitForTimeout(150); };
-  for (const s of ['Accounts', 'Means', 'Categories', 'Notifications'])
+    await p.locator('.set-sec-h', { hasText: s }).first().click(); await p.waitForTimeout(150); };
+  for (const s of ['Accounts', 'Means', 'Categories', 'notifications'])
     await step('settings ' + s, async () => { await settingsRow(s); await shot('settings-' + s.toLowerCase()); });
-  await step('notification threshold dropdown', async () => { await settingsRow('Notifications'); await p.getByRole('button', { name: /threshold/ }).first().click(); await p.getByRole('listbox').waitFor(); await shot('notif-threshold'); await p.keyboard.press('Escape'); });
-  await step('rename dialog', async () => {
-    await settingsRow('Accounts');
-    await p.getByRole('button', { name: 'Rename' }).first().click(); await p.getByRole('dialog').waitFor(); await shot('rename-dialog'); await close();
+  await step('notification threshold dropdown', async () => { await settingsRow('notifications'); await p.getByRole('button', { name: /threshold/ }).first().click(); await p.getByRole('listbox').waitFor(); await shot('notif-threshold'); await p.keyboard.press('Escape'); });
+  await step('category editor', async () => { await settingsRow('Categories'); await p.locator('.set-row').first().click(); await p.locator('#cname').waitFor(); await shot('category-editor'); await close(); });
+  await step('new category', async () => { await settingsRow('Categories'); await p.locator('.set-group', { hasText: 'Income' }).getByRole('button', { name: 'Add' }).click(); await p.locator('#cname').waitFor(); await shot('category-new'); await close(); });
+  await step('account editor', async () => { await settingsRow('Accounts'); await p.locator('.set-row').first().click(); await p.locator('#iname').waitFor(); await shot('account-editor'); await close(); });
+  await step('means editor', async () => { await settingsRow('Means'); await p.locator('.set-row').first().click(); await p.locator('#iname').waitFor(); await shot('means-editor'); await close(); });
+  if (w < 900) await step('more menu', async () => { await p.getByRole('button', { name: 'More' }).click(); await p.locator('.more-list').waitFor(); await shot('more'); await close(); });
+  await step('month picker', async () => { await go('#/month/2026-11', '.mtitle'); await p.locator('.mtitle').click(); await p.locator('.mgrid').waitFor(); await shot('picker-nov'); await close(); });
+  await step('split equal', async () => {
+    await p.getByRole('button', { name: /Add entry|New entry/ }).first().click(); await p.locator('#party').waitFor();
+    await p.getByLabel('Amount', { exact: true }).fill('1200'); await p.locator('#party').fill('Dinner');
+    await p.getByRole('button', { name: /Split with people/ }).click(); await p.getByLabel('Add a person').click(); await shot('split-suggest');
+    for (const n of ['Meera', 'Kabir']) { await p.getByLabel('Add a person').fill(n); await p.getByLabel('Add a person').press('Enter'); }
+    await p.locator('.split').scrollIntoViewIfNeeded(); await shot('split-equal');
+    await p.getByRole('radio', { name: 'Enter amounts' }).click(); await shot('split-exact');
+    await p.getByRole('button', { name: /^Expected back by/ }).click(); await shot('split-date'); await p.keyboard.press('Escape');
+    await close();
   });
+  await step('expected detail', async () => { await go('#/expected', '.summary'); const r = p.locator('.exp [role=button]').first(); if (await r.count()) { await r.click(); await p.waitForTimeout(150); await shot('expected-detail'); await close(); } });
   await c.close();
 }
 

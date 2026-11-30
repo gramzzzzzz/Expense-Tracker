@@ -45,7 +45,7 @@ export function MonthPicker({ month, onPick, onClose }: { month: string; onPick:
           return (
             <button key={m} className={`mcell ${m === month ? "on" : ""} ${m === cur ? "now" : ""} ${s ? "" : "none"}`}
               aria-current={m === month ? "date" : undefined} onClick={() => onPick(m)}>
-              <span>{monthShort(m)}</span>
+              <span className="mname">{monthShort(m)}{m === cur && m !== month && <i className="now-dot" aria-label="this month" />}</span>
               {s && s.out > 0 && <small className="num mo" aria-label={`spent ${inrShort(s.out)}`}><Amt v={s.out} prefix="↑ " className="" /></small>}
               {s && s.inc > 0 && <small className="num mi" aria-label={`received ${inrShort(s.inc)}`}><Amt v={s.inc} prefix="↓ " className="" /></small>}
               {!s && <small>—</small>}
@@ -53,7 +53,7 @@ export function MonthPicker({ month, onPick, onClose }: { month: string; onPick:
           );
         })}
       </div>
-      <div className="pfoot"><span className="muted"><span className="mo">↑ spent</span> · <span className="mi">↓ received</span></span>
+      <div className="pfoot"><span className="muted"><span className="mo">↑ spent</span> · <span className="mi">↓ received</span> · <i className="now-dot" /> today's month</span>
         <button className="btn-s" onClick={() => onPick(cur)}>This month</button></div>
     </Sheet>
   );

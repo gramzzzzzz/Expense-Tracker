@@ -27,7 +27,7 @@ function presets(): [string, Range][] {
   ];
 }
 
-function MonthGrid({ m, start, end, hover, onPick, onHover }: {
+export function MonthGrid({ m, start, end, hover, onPick, onHover }: {
   m: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void;
 }) {
   const first = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1);

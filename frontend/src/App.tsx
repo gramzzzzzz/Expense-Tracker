@@ -19,6 +19,7 @@ import { toPaise } from "./logic/currency";
 import { getRate } from "./logic/rates";
 import { startBackupWriter } from "./backup";
 import { EntryForm, type Preset } from "./components/EntryForm";
+import { Sheet } from "./components/Sheet";
 import { Icon } from "./components/Icon";
 import { MonthPicker } from "./components/MonthPicker";
 import { SyncPanel, SyncPill } from "./components/SyncPanel";
@@ -29,7 +30,7 @@ import { MonthPage } from "./pages/Month";
 import { AuthPage } from "./pages/Auth";
 import { SettingsPage, ThemeSwitch } from "./pages/Settings";
 import { TagPage, TagsPage } from "./pages/Tags";
-import { ExpectedForm, ExpectedPage } from "./pages/Expected";
+import { ExpectedDetail, ExpectedForm, ExpectedPage } from "./pages/Expected";
 import { InsightsPage } from "./pages/Insights";
 import type { Notification } from "./logic/notifications";
 
@@ -78,6 +79,7 @@ export function App({ updateReady, applyUpdate }: { updateReady: boolean; applyU
   const tagsOf = (id: string) => (entryLinks.get(id) ?? []).map((t) => liveTags.find((x) => x.id === t)).filter(Boolean) as Tag[];
   const [selected, setSelected] = useState<string | null>(null);
   const [newTag, setNewTag] = useState(false);
+  const [more, setMore] = useState(false);
 
   const decide = useCallback(async () => {
     const hasLocal = !!(await getMeta<string | null>("dbId", null));
@@ -213,18 +215,27 @@ export function App({ updateReady, applyUpdate }: { updateReady: boolean; applyU
         {route.view === "tag" && route.id && <TagPage id={route.id} onEdit={(entry) => setForm({ entry })} onBack={() => go("tags")} />}
         {route.view === "expected" && <ExpectedPage onSettle={(preset) => setForm({ preset })} />}
         {route.view === "insights" && <InsightsPage />}
-        {route.view === "settings" && <SettingsPage onAll={() => go("all")} onInsights={() => go("insights")} onSync={() => setOverlay("sync")}
+        {route.view === "settings" && <SettingsPage onSync={() => setOverlay("sync")}
           onLogout={async () => { await logout().catch(() => {}); setGate("login"); }} />}
         </div>}
       </main>
       <nav className="tabbar">
         {tab("month", "home", "Months")}{tab("tags", "tag", "Tags", ["tag"])}
         <button className="fab" aria-label="Add entry" onClick={() => setForm({})}><Icon n="plus" /></button>
-        {tab("expected", "clock", "Expected")}{tab("settings", "more", "More", ["insights", "all"])}
+        {tab("expected", "clock", "Expected")}
+        <button className={`tab ${["insights", "all", "settings"].includes(route.view) || more ? "on" : ""}`} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}><Icon n="more" />More</button>
       </nav>
+      {more && <Sheet label="More" onClose={() => setMore(false)} className="more-sheet">
+        <div className="more-list">
+          {([["all", "list", "All entries", "Search and filter across every month"], ["insights", "chart", "Insights", "Expenses, investments and categories over time"], ["settings", "settings", "Settings", "Categories, accounts, notifications, backup"]] as const).map(([v, ic, l, sub]) => (
+            <button key={v} className={`more-row ${route.view === v ? "on" : ""}`} onClick={() => { setMore(false); go(v); }}>
+              <span className="more-ic"><Icon n={ic} /></span><span className="set-main"><span>{l}</span><span className="muted ssub">{sub}</span></span><Icon n="right" className="chev" /></button>))}
+        </div>
+        <div className="more-theme"><span className="muted">Appearance</span><ThemeSwitch /></div>
+      </Sheet>}
       {newTag && <TagEditor onClose={() => setNewTag(false)} onSaved={(id) => go("tag", id)} />}
       {form && !(desktop && (route.view === "month" || route.view === "all")) && <EntryForm entry={form.entry} preset={form.preset} onClose={() => setForm(null)} onSaved={(msg, undo) => setToast({ msg, undo })} />}
-      {expForm && <ExpectedFormLoader id={expForm} onClose={() => setExpForm(null)} />}
+      {expForm && <ExpectedFormLoader id={expForm} onClose={() => setExpForm(null)} onSettle={(preset) => { setExpForm(null); setForm({ preset }); }} />}
       {overlay === "picker" && <MonthPicker month={route.month} onClose={() => setOverlay(null)} onPick={(m) => { setOverlay(null); go("month", m); }} />}
       {overlay === "sync" && <SyncPanel onClose={() => setOverlay(null)} onSignIn={() => setOverlay("signin")} />}
       {overlay === "notif" && <NotificationPanel onClose={() => setOverlay(null)} onAction={(n) => void onNotif(n)} />}
@@ -236,10 +247,15 @@ export function App({ updateReady, applyUpdate }: { updateReady: boolean; applyU
   );
 }
 
-function ExpectedFormLoader({ id, onClose }: { id: string; onClose: () => void }) {
+function ExpectedFormLoader({ id, onClose, onSettle }: { id: string; onClose: () => void; onSettle: (p: Preset) => void }) {
   const [item, setItem] = useState<import("./data/db").Expected | null | undefined>(undefined);
   useEffect(() => { void db.expected.get(id).then((x) => setItem(x ?? null)); }, [id]);
   if (item === undefined) return null;
   if (item === null) { onClose(); return null; }
-  return <ExpectedForm item={item} onClose={onClose} />;
+  return <ExpectedDetailHost item={item} onClose={onClose} onSettle={onSettle} />;
+}
+
+function ExpectedDetailHost({ item, onClose, onSettle }: { item: import("./data/db").Expected; onClose: () => void; onSettle: (p: Preset) => void }) {
+  const [editing, setEditing] = useState(false);
+  return editing ? <ExpectedForm item={item} onClose={onClose} /> : <ExpectedDetail id={item.id} onClose={onClose} onEdit={() => setEditing(true)} onSettle={onSettle} />;
 }

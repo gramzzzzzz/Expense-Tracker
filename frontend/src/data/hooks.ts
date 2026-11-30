@@ -9,13 +9,13 @@ export function useAccounts(includeArchived = false): Account[] {
   const all = useLiveQuery(() => db.account.toArray(), [], []);
   return useMemo(() => all.filter((a) => a.name && !a.deletedAt && (includeArchived || !a.archived)).sort(byName), [all, includeArchived]);
 }
-export function useMeansList(): Means[] {
+export function useMeansList(includeArchived = false): Means[] {
   const all = useLiveQuery(() => db.means.toArray(), [], []);
-  return useMemo(() => all.filter((a) => a.name && !a.deletedAt && !a.archived).sort(byName), [all]);
+  return useMemo(() => all.filter((a) => a.name && !a.deletedAt && (includeArchived || !a.archived)).sort(byName), [all, includeArchived]);
 }
-export function useCategories(): Category[] {
+export function useCategories(includeArchived = false): Category[] {
   const all = useLiveQuery(() => db.category.toArray(), [], []);
-  return useMemo(() => all.filter((a) => a.name && !a.deletedAt && !a.archived).sort(byName), [all]);
+  return useMemo(() => all.filter((a) => a.name && !a.deletedAt && (includeArchived || !a.archived)).sort(byName), [all, includeArchived]);
 }
 export function useCategoryMap(): Map<string, Category> {
   const all = useLiveQuery(() => db.category.toArray(), [], []);
@@ -61,7 +61,14 @@ export function useExpected(): Expected[] {
   const all = useLiveQuery(() => db.expected.toArray(), [], []);
   return useMemo(() => all.filter((e) => !e.deletedAt && e.party && e.amountPaise > 0), [all]);
 }
+/** Settlements that count: not deleted themselves, and their payment entry still exists (deleting the entry undoes the payment; Undo brings it back). */
 export function useSettlements(): Settlement[] {
-  const all = useLiveQuery(() => db.settlement.toArray(), [], []);
+  const all = useLiveQuery(async () => {
+    const list = await db.settlement.toArray();
+    const ids = [...new Set(list.map((s) => s.entryId))];
+    const entries = await db.entry.bulkGet(ids);
+    const dead = new Set(ids.filter((_, i) => !entries[i] || entries[i]!.deletedAt));
+    return list.filter((s) => !dead.has(s.entryId));
+  }, [], []);
   return useMemo(() => all.filter((s) => !s.deletedAt && s.amountPaise > 0), [all]);
 }

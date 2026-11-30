@@ -48,11 +48,12 @@ async function serverEntries(request) {
   check(true, "setup, default lists synced, service worker controls the page");
   // no starting accounts: add two in Settings
   await page.goto(BASE + "/#/settings");
-  await page.getByRole("button", { name: /Accounts/ }).first().click();
+  await page.getByRole("button", { name: /^Accounts/ }).first().click();
   for (const n of ["Alpha Bank", "Beta Bank"]) {
-    await page.getByLabel("New account").fill(n);
-    await page.getByLabel("New account").press("Enter");
-    await page.locator(".acct-row", { hasText: n }).waitFor();
+    await page.locator(".set-sec", { hasText: "Accounts" }).getByRole("button", { name: "Add" }).click();
+    await page.locator("#iname").fill(n);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await page.locator(".set-row", { hasText: n }).waitFor();
   }
   await page.goto(BASE + "/#/month/" + new Date().toISOString().slice(0, 7));
   check(true, "accounts added in Settings");

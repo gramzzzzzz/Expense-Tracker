@@ -132,7 +132,7 @@ All six milestones of the design doc are built:
 * **Import**: one-time script `scripts/import_sheet.py` (see above).
 * **Entry**: Spent / Received / Transfer, autocomplete with inline completion, autofill with Undo, strict accounts,
   means list, optional category (never on transfers), searchable currency picker (every ISO currency, by code or name) with on-demand rates (Frankfurter, cached per
-  currency and date; "Rate needed" offline, filled in later), breakdown lines, tags, split / expect money back,
+  currency and date; "Rate needed" offline, filled in later), breakdown lines, tags, split with people (add people from past splits or by name; split equally with or without you, or type each amount; "expected back by" date; editable later; deleting the expense removes its unpaid items), settling expected money with part payments,
   settling expected money, search (`#tag`, `>1000`), month/year picker, month notes.
 * **All entries** page: search and the same filters (type, tag, category, account) across every month.
 * **Tags**: create/edit/delete (no archive, no tag kinds), pin (top of Tags, sidebar, one-tap chip in the entry form), apply only when picked / between dates / always, defaults (currency, fixed rate, means,
@@ -140,7 +140,7 @@ All six milestones of the design doc are built:
 * **Expected money**: both directions, optional date, partial settlement, one payment settling several items,
   write-off.
 * **Notifications** (in the app only, no push), backup file of unsynced changes with chosen location + restore,
-  .xlsx export in the sheet's layout, insights (6 / 12 months, this year, all time or a custom date range from a calendar picker with quick ranges such as last month and financial year; month chart with exact figures per month, every category with share and monthly average, investments kept separate from expenses), exact amount on hover/tap wherever amounts are rounded, settings for accounts / means / categories / notifications.
+  .xlsx export in the sheet's layout, insights (6 / 12 months, this year, all time or a custom date range from a calendar picker with quick ranges such as last month and financial year; month chart with exact figures per month, every category with share and monthly average, investments kept separate from expenses), exact amount on hover/tap wherever amounts are rounded, settings for categories (editor with type, counts as expense/investment, icon, colour, archive), accounts, means (rename, merge), notifications. Expected page: totals by person with "Received all", an item detail with every payment (unlink), the source expense and the whole split.
 
 Desktop: months and All entries show a table with a side panel (entry details, or the entry form docked there).
 Not built: typing entries directly into a table row; the docked form is used instead (key N).

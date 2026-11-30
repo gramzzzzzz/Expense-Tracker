@@ -109,7 +109,8 @@ def build_export(repo: Repo, start: str | None = None, end: str | None = None, t
         c.font = Font(bold=True)
     settled = defaultdict(int)
     for s in recs["settlement"].values():
-        if alive(s):
+        # A settlement counts only while its payment entry exists (same rule as the app).
+        if alive(s) and s.get("entryId") in recs["entry"] and alive(recs["entry"][s["entryId"]]):
             settled[s["expectedId"]] += s.get("amountPaise", 0)
     for k, v in recs["expected"].items():
         if not alive(v) or not v.get("party"):

@@ -116,25 +116,102 @@ async function saveForm(p) {
   const row = p.locator(".tx", { hasText: "Beach Hut" });
   check(await row.locator(".tagpill").isVisible(), "new entry shows the tag pill in its month");
 
-  // ---- split / expect money back ----
+  // ---- split with people ----
   await openForm(p);
   await p.getByLabel("Amount", { exact: true }).fill("911.80");
   await p.locator("#party").fill("Rail Co");
-  await p.getByRole("button", { name: "+ Split / expect money back" }).click();
-  await p.getByLabel("Expect money back from").fill("Meera, Kabir, Nisha, Arjun");
-  const shares = await p.locator(".field", { hasText: "Expect money back from" }).innerText();
-  check(/Meera ₹182\.36/.test(shares), "split ₹911.80 five ways (incl. me) = ₹182.36 each");
+  await p.getByRole("button", { name: /Split with people/ }).click();
+  for (const n of ["Meera", "Kabir", "Nisha", "Arjun"]) { await p.getByLabel("Add a person").fill(n); await p.getByLabel("Add a person").press("Enter"); }
+  const split = p.getByRole("group", { name: "Split this expense" });
+  const sharesTxt = await split.innerText();
+  check((sharesTxt.match(/₹182\.36/g) || []).length === 5, "split ₹911.80 equally five ways (me + 4) = ₹182.36 each");
+  check(/₹729\.44\s*coming back from 4 people/.test(sharesTxt), "split summary: ₹729.44 coming back from 4 people");
+  await split.getByText("Include me in the split").click();
+  check(/₹227\.95/.test(await split.innerText()), "without me, ₹911.80 is shared by the 4 people");
+  await split.getByText("Include me in the split").click();
+  await split.getByRole("button", { name: "Expected back by: No date" }).click();
+  await p.getByRole("button", { name: "In a week" }).click();
+  await shot(p, "f-split-equal");
   await saveForm(p);
   await p.goto(BASE + "/#/expected");
   await p.locator(".summary .big").waitFor();
   const back = await p.locator(".summary .big").innerText();
   check(back === "₹729.44", `expected page: coming back = 4 × ₹182.36 (${back})`);
+  check(await p.locator(".exp", { hasText: "Meera" }).getByText(/^By /).isVisible(), "split items carry the expected-back date");
+
+  // exact amounts, and a part payment
+  await openForm(p);
+  await p.getByLabel("Amount", { exact: true }).fill("1500");
+  await p.locator("#party").fill("Dinner Place");
+  await p.getByRole("button", { name: /Split with people/ }).click();
+  for (const n of ["Meera", "Zoya"]) { await p.getByLabel("Add a person").fill(n); await p.getByLabel("Add a person").press("Enter"); }
+  await p.getByRole("radio", { name: "Enter amounts" }).click();
+  await p.getByLabel("Amount for Meera").fill("400");
+  await p.getByLabel("Amount for Zoya").fill("1200");
+  check(/more than the expense/.test(await p.getByRole("group", { name: "Split this expense" }).innerText()), "exact amounts over the total are flagged");
+  await p.getByLabel("Amount for Zoya").fill("650");
+  check(/Your share is what's left:\s*₹450\.00/.test(await p.getByRole("group", { name: "Split this expense" }).innerText()), "exact split: my share is what's left (₹450)");
+  await shot(p, "f-split-exact");
+  await saveForm(p);
+  await p.goto(BASE + "/#/expected");
+  await p.locator(".exp-people").waitFor();
+  check(/Meera[\s\S]*owes you ₹582/.test(await p.locator(".exp-people").innerText()), "by person: Meera owes ₹582.36 across both splits");
+  await shot(p, "f-expected-people");
+  await p.locator(".exp-person", { hasText: "Meera" }).getByRole("button", { name: "Received all" }).click();
+  await p.getByRole("dialog", { name: "New entry" }).waitFor();
+  check((await p.getByLabel("Amount", { exact: true }).inputValue()) === "582.36", "Received all prefills the person's total");
+  await p.getByLabel("Amount", { exact: true }).fill("300");
+  await p.waitForTimeout(300);
+  const st = p.locator(".settle");
+  check(/This pays back money owed to you/.test(await st.innerText()), "the entry offers to settle Meera's items");
+  check(await st.getByLabel("Amount settled for Meera").first().inputValue() === "182.36", "oldest item settled first");
+  check(await st.getByLabel("Amount settled for Meera").nth(1).inputValue() === "117.64", "the rest of ₹300 goes to the next item (part payment)");
+  await shot(p, "f-settle");
+  await saveForm(p);
+  await p.locator(".exp", { hasText: "Meera" }).filter({ hasText: "Dinner Place" }).getByRole("button", { name: "Open Meera" }).click();
+  const det = p.getByRole("dialog", { name: /Meera, expected money/ });
+  await det.waitFor();
+  const dt = await det.innerText();
+  check(/₹282\.36/.test(dt) && /₹117\.64 paid of ₹400\.00/.test(dt), "detail shows still open ₹282.36 and the part payment");
+  check(/From the expense[\s\S]*Dinner Place[\s\S]*Zoya[\s\S]*Your share/.test(dt), "detail shows the source expense and the whole split");
+  await shot(p, "f-expected-detail");
+  await p.keyboard.press("Escape");
+
+  // deleting the payment entry reopens the items; Undo brings it back
+  await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
+  await p.locator(".tx", { hasText: "Meera" }).first().click();
+  if (await p.locator(".detail").count()) await p.locator(".detail").getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Delete" }).click();
+  await p.goto(BASE + "/#/expected"); await p.locator(".summary .big").waitFor();
+  check((await p.locator(".summary .big").innerText()) === "₹1,779.44", `deleting the payment reopens what it settled (${await p.locator(".summary .big").innerText()})`);
+
+  // editing the expense's split, and deleting it removes the unpaid items
+  await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
+  await p.locator(".tx", { hasText: "Dinner Place" }).first().click();
+  if (await p.locator(".detail").count()) await p.locator(".detail").getByRole("button", { name: "Edit" }).click();
+  await p.getByLabel("Amount for Zoya").waitFor();
+  check((await p.getByLabel("Amount for Zoya").inputValue()) === "650", "editing an entry shows its split");
+  await p.getByLabel("Amount for Zoya").fill("700");
+  await p.getByRole("button", { name: "Save changes" }).click();
+  await p.waitForTimeout(400);
+  await p.goto(BASE + "/#/expected"); await p.locator(".summary .big").waitFor();
+  check((await p.locator(".summary .big").innerText()) === "₹1,829.44", "changing a share in the entry updates the expected item");
+  await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
+  await p.locator(".tx", { hasText: "Dinner Place" }).first().click();
+  if (await p.locator(".detail").count()) await p.locator(".detail").getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Delete" }).click();
+  const cd = p.getByRole("dialog", { name: "Delete this entry and its split?" });
+  check(await cd.waitFor({ timeout: 4000 }).then(() => true, () => false), "deleting a split expense asks first");
+  await shot(p, "f-split-delete");
+  await cd.getByRole("button", { name: "Delete" }).click();
+  await p.goto(BASE + "/#/expected"); await p.locator(".summary .big").waitFor();
+  await p.waitForTimeout(500); { const v = await p.locator(".summary .big").innerText(); check(v === "₹729.44", `deleting a split expense removes its unpaid items (${v})`); await shot(p, "f-after-del"); }
 
   // settle one via "Received"
   await p.locator(".exp", { hasText: "Meera" }).getByRole("button", { name: "Received" }).click();
   await p.getByRole("dialog", { name: "New entry" }).waitFor();
   check((await p.getByLabel("Amount", { exact: true }).inputValue()) === "182.36", "Received opens a prefilled Incoming entry");
-  check(await p.getByText("This settles money owed to you").waitFor({ timeout: 5000 }).then(() => true, () => false), "the entry is linked to the expected item");
+  check(await p.getByText("This pays back money owed to you").waitFor({ timeout: 5000 }).then(() => true, () => false), "the entry is linked to the expected item");
   await saveForm(p);
   await p.locator(".summary .big", { hasText: "₹547.08" }).waitFor({ timeout: 5000 }).catch(() => {});
   check((await p.locator(".summary .big").innerText()) === "₹547.08", "after settling, ₹547.08 still expected");
@@ -145,14 +222,17 @@ async function saveForm(p) {
   await p.getByLabel("Amount", { exact: true }).fill("400");
   await p.locator("#party").fill("Kabir");
   await p.locator("#comments").click();
-  check(await p.getByText("This settles money owed to you").waitFor({ timeout: 5000 }).then(() => true, () => false), "an Incoming entry from Kabir proposes settling his share");
+  check(await p.getByText("This pays back money owed to you").waitFor({ timeout: 5000 }).then(() => true, () => false), "an Incoming entry from Kabir proposes settling his share");
+  check((await p.getByLabel("Amount settled for Kabir").inputValue()) === "182.36", "only his open share is settled, not the whole ₹400");
   await saveForm(p);
 
   // expected money with a past date -> overdue notification
   await p.getByRole("button", { name: "Expect money" }).click();
   await p.getByLabel("Amount", { exact: true }).fill("122");
   await p.locator("#eparty").fill("Arjun");
-  await p.getByLabel("Expected date").fill("2026-11-20");
+  await p.getByRole("button", { name: /^Expected date/ }).click();
+  for (let i = 0; i < 24 && !(await p.locator(".dp-pop .drp-titles", { hasText: "November 2026" }).count()); i++) await p.locator(".dp-pop").getByRole("button", { name: "Previous month" }).click();
+  await p.getByRole("gridcell", { name: "Fri Nov 20 2026" }).click();
   await p.locator("#ecomm").fill("Train cancellation fee");
   await p.getByRole("button", { name: "Add", exact: true }).click();
   await shot(p, "f-expected");

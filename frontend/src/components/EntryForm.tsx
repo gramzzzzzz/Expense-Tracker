@@ -6,7 +6,8 @@ import { create, remove, save, setLinks } from "../data/repo";
 import { buildIndex, ghost, norm, suggest, type Suggestion } from "../logic/autocomplete";
 import { digits, formatMoney, fromMinor, symbol, toMinor, toPaise } from "../logic/currency";
 import { dayLabel, today, yesterday } from "../logic/dates";
-import { proposeSettlement, splitEqual, view } from "../logic/expected";
+import { proposeSettlement, view } from "../logic/expected";
+import { checkAllocation, computeSplit } from "../logic/split";
 import { inr, paiseToInput, parseAmount } from "../logic/money";
 import { getRate, lastRate } from "../logic/rates";
 import { isActiveFor, liveTag, TAG_COLORS } from "../logic/tags";
@@ -15,6 +16,8 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { Check } from "./Select";
 import { CurrencyPicker } from "./CurrencyPicker";
+import { emptySplit, SplitEditor, type SplitState } from "./SplitEditor";
+import { confirmDialog } from "./Dialog";
 
 type T = Entry["type"];
 type F = "means" | "accountId" | "categoryId" | "currency";
@@ -60,10 +63,10 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
   const [active, setActive] = useState(0);
   const [focusParty, setFocusParty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [splitOpen, setSplitOpen] = useState(false);
-  const [people, setPeople] = useState("");
-  const [includeMe, setIncludeMe] = useState(true);
-  const [settle, setSettle] = useState<Record<string, number> | null>(null);
+  const [split, setSplit] = useState<SplitState | null>(null);
+  const [splitLoaded, setSplitLoaded] = useState(!entry);
+  // amounts typed for each expected item this entry settles (rupees as text); null = use the suggestion
+  const [settle, setSettle] = useState<Record<string, string> | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const isXfer = type === "Internal Transfer";
   const touch = (f: F) => setTouched((s) => new Set(s).add(f));
@@ -151,25 +154,47 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
   const rate = cur === "INR" ? "1" : typedRate.trim() || autoRate?.rate || null;
   const paise = minor == null ? null : cur === "INR" ? minor : rate ? toPaise(minor, cur, rate) : null;
 
-  // expected money this entry could settle
-  const views = useMemo(() => view(expected, settlements, today()), [expected, settlements]);
-  const proposals = useMemo(() => (isXfer || !paise || entry ? [] : proposeSettlement(views, party, type === "Incoming" ? "in" : "out", paise)), [views, party, type, paise, isXfer, entry]);
+  // ---- expected money this entry settles ----
+  // This entry's own existing settlements (editing): they count as "open" for this form so they can be changed.
+  const own = useMemo(() => (entry ? settlements.filter((x) => x.entryId === entry.id) : []), [settlements, entry]);
+  const ownBy = useMemo(() => new Map(own.map((x) => [x.expectedId, x])), [own]);
+  const views = useMemo(() => view(expected, settlements, today()).map((v) => {
+    const mine = ownBy.get(v.id)?.amountPaise ?? 0;
+    return mine ? { ...v, remaining: v.remaining + mine, status: "partial" as const } : v;
+  }), [expected, settlements, ownBy]);
+  const proposals = useMemo(() => (isXfer || !paise ? [] : proposeSettlement(views, party, type === "Incoming" ? "in" : "out", paise)), [views, party, type, paise, isXfer]);
+  const toText = (p: number) => paiseToInput(p);
   useEffect(() => {
-    if (preset?.settleIds?.length && settle === null && paise && preset.settleIds.every((id) => views.some((v) => v.id === id))) {
-      const m: Record<string, number> = {};
+    if (settle !== null) return;
+    if (entry && own.length) setSettle(Object.fromEntries(own.map((x) => [x.expectedId, toText(x.amountPaise)])));
+    else if (preset?.settleIds?.length && paise && preset.settleIds.every((id) => views.some((v) => v.id === id))) {
+      const m: Record<string, string> = {};
       let left = paise;
       for (const id of preset.settleIds) {
         const v = views.find((x) => x.id === id);
-        if (v) { m[id] = Math.min(v.remaining, left); left -= m[id]; }
+        if (v) { const take = Math.min(v.remaining, left); m[id] = toText(take); left -= take; }
       }
       setSettle(m);
     }
-  }, [preset, settle, paise, views]);
-  const settleMap = settle ?? Object.fromEntries(proposals.map((p) => [p.item.id, p.amount]));
-  const settleList = [...new Set([...proposals.map((p) => p.item.id), ...Object.keys(settleMap)])].map((id) => views.find((v) => v.id === id)!).filter(Boolean);
+  }, [preset, settle, paise, views, own, entry]); // eslint-disable-line react-hooks/exhaustive-deps
+  // New entries: matching items are suggested and ticked. Editing: suggestions are shown unticked, so saving never adds one by surprise.
+  const settleText: Record<string, string> = settle ?? (entry ? {} : Object.fromEntries(proposals.map((p) => [p.item.id, toText(p.amount)])));
+  const settleMap: Record<string, number> = Object.fromEntries(Object.entries(settleText).map(([k, v]) => [k, parseAmount(v) ?? 0]));
+  const settleList = [...new Set([...Object.keys(settleText), ...proposals.map((p) => p.item.id)])]
+    .map((id) => views.find((v) => v.id === id)!).filter((v) => v && (v.status !== "settled" || settleText[v.id] !== undefined));
+  const settleErr = checkAllocation(paise, settleList.map((v) => ({ amount: settleMap[v.id] ?? 0, open: v.remaining, who: v.party })));
 
-  const splitPeople = people.split(",").map((s) => s.trim()).filter(Boolean);
-  const shares = paise && splitPeople.length ? splitEqual(paise, splitPeople.length + (includeMe ? 1 : 0)) : [];
+  // ---- split: existing "owed to me" items created from this entry ----
+  const fromThis = useMemo(() => (entry ? expected.filter((x) => x.sourceEntryId === entry.id && x.direction === "in") : []), [expected, entry]);
+  const paidOn = useMemo(() => new Map(view(fromThis, settlements, today()).map((v) => [v.id, v.settled])), [fromThis, settlements]);
+  const srcLoaded = useLiveQuery(async () => (entry ? (await db.expected.toArray()).filter((x) => x.sourceEntryId === entry.id && !x.deletedAt && x.party && x.amountPaise > 0 && x.direction === "in").length : 0), [entry?.id]);
+  useEffect(() => {
+    if (splitLoaded || !entry || srcLoaded === undefined || fromThis.length < srcLoaded) return;
+    setSplitLoaded(true);
+    if (fromThis.length) setSplit({ mode: "exact", includeMe: true, date: fromThis[0].expectedDate ?? "",
+      people: fromThis.map((x) => ({ id: x.id, name: x.party, amount: paiseToInput(x.amountPaise) })) });
+  }, [fromThis, entry, splitLoaded, srcLoaded]);
+  const splitR = split ? computeSplit(paise, split.people, split.mode, split.includeMe) : null;
 
   function pick(s: Suggestion) {
     setParty(s.label);
@@ -185,6 +210,14 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
     if (!accountId) return setError("Choose an account.");
     if (isXfer && (!toAccountId || toAccountId === accountId)) return setError("Choose two different accounts.");
     if (typedRate.trim() && !(Number(typedRate) > 0)) return setError("The exchange rate must be a positive number.");
+    if (settleErr) return setError(settleErr);
+    if (split && type === "Outgoing" && split.people.length) {
+      if (splitR?.error) return setError(`Split: ${splitR.error}`);
+      for (const [i, p] of split.people.entries()) {
+        const paid = p.id ? paidOn.get(p.id) ?? 0 : 0;
+        if (splitR!.shares[i] < paid) return setError(`Split: ${p.name} has already paid back ${inr(paid)}, so their share can't be less.`);
+      }
+    }
     const breakdown: { text: string; amountPaise?: number }[] = [];
     for (const l of lines) {
       if (!l.text.trim() && !l.amount.trim()) continue;
@@ -208,15 +241,25 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
     const id = entry ? entry.id : await create("entry", data);
     if (entry) await save("entry", id, data);
     await setLinks("entryTag", id, tagIds ?? []);
-    for (const [eid, amt] of Object.entries(settleMap)) if (amt > 0) await create("settlement", { expectedId: eid, entryId: id, amountPaise: amt });
-    if (splitOpen && type === "Outgoing" && shares.length) {
-      const others = includeMe ? shares.slice(1) : shares;
-      for (const [i, name] of splitPeople.entries()) {
-        const eid = await create("expected", { direction: "in", party: name, amountPaise: others[i], currency: "INR",
-          expectedDate: null, comments: `Share of ${party.trim() || "expense"}${breakdown[0]?.text ? " · " + breakdown[0].text : ""}`, sourceEntryId: id });
-        await setLinks("expectedTag", eid, tagIds ?? []);
+    // settlements: create, change or remove so they match the amounts chosen
+    for (const [eid, amt] of Object.entries(settleMap)) {
+      const had = ownBy.get(eid);
+      if (had && amt <= 0) await remove("settlement", had.id);
+      else if (had && amt !== had.amountPaise) await save("settlement", had.id, { amountPaise: amt });
+      else if (!had && amt > 0) await create("settlement", { expectedId: eid, entryId: id, amountPaise: amt });
+    }
+    // split: one "owed to me" item per person, linked to this entry
+    if (type === "Outgoing" && split && splitR && !splitR.error) {
+      const what = `Share of ${party.trim() || "expense"}${breakdown[0]?.text ? " · " + breakdown[0].text : ""}`;
+      for (const [i, p] of split.people.entries()) {
+        const data = { direction: "in", party: p.name, amountPaise: splitR.shares[i], currency: "INR", expectedDate: split.date || null };
+        if (p.id) await save("expected", p.id, data);
+        else { const eid = await create("expected", { ...data, comments: what, sourceEntryId: id }); await setLinks("expectedTag", eid, tagIds ?? []); }
       }
     }
+    const keep = new Set((split?.people ?? []).map((p) => p.id).filter(Boolean));
+    const dropped = type === "Outgoing" && split ? fromThis.filter((x) => !keep.has(x.id)) : !split ? fromThis : [];
+    for (const x of dropped) if (!(paidOn.get(x.id) ?? 0)) await remove("expected", x.id);
     const msg = entry ? "Saved" : `Saved · ${paise ? inr(paise) : formatMoney(minor, cur)}${!paise ? " · rate needed" : ""}`;
     onSaved(msg, entry ? undefined : () => void remove("entry", id));
     onClose();
@@ -224,8 +267,16 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
 
   async function del() {
     if (!entry) return;
+    const unpaid = fromThis.filter((x) => !(paidOn.get(x.id) ?? 0));
+    const paidCount = fromThis.length - unpaid.length;
+    if (fromThis.length && !(await confirmDialog("Delete this entry and its split?",
+      `${unpaid.length ? `The ${unpaid.length} “owed to me” item${unpaid.length === 1 ? "" : "s"} from this split will be removed too. ` : ""}${paidCount ? `${paidCount} item${paidCount === 1 ? " has" : "s have"} paybacks and will stay in Expected.` : ""}`, "Delete", true))) return;
     await remove("entry", entry.id);
-    onSaved("Deleted", () => void save("entry", entry.id, { deletedAt: null }));
+    for (const x of unpaid) await remove("expected", x.id);
+    onSaved(unpaid.length ? `Deleted · ${unpaid.length} expected item${unpaid.length === 1 ? "" : "s"} removed` : "Deleted", () => {
+      void save("entry", entry.id, { deletedAt: null });
+      for (const x of unpaid) void save("expected", x.id, { deletedAt: null });
+    });
     onClose();
   }
   async function createTag(name: string) {
@@ -295,7 +346,7 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
                 value={party}
                 onFocus={() => setFocusParty(true)}
                 onBlur={() => setTimeout(() => setFocusParty(false), 150)}
-                onChange={(e) => { setParty(e.target.value); setPicked(null); setActive(0); setFocusParty(true); setSettle(null); }}
+                onChange={(e) => { setParty(e.target.value); setPicked(null); setActive(0); setFocusParty(true); setSettle(entry ? settle : null); }}
                 onKeyDown={(e) => {
                   if (!sugg.length) return;
                   if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, sugg.length - 1)); }
@@ -388,22 +439,31 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
           <input id="comments" placeholder="Optional" value={comments} onChange={(e) => setComments(e.target.value)} /></div>
 
         {settleList.length > 0 && (
-          <div className="field"><label>This {type === "Incoming" ? "settles money owed to you" : "pays money you owe"}</label>
-            {settleList.map((v) => (
-              <div key={v.id} className="acct-row" style={{ padding: "6px 0" }}>
-                <span style={{ flex: 1, minWidth: 0 }}><Check checked={(settleMap[v.id] ?? 0) > 0}
-                  onChange={(on) => setSettle({ ...settleMap, [v.id]: on ? Math.min(v.remaining, paise ?? v.remaining) : 0 })}>{v.party} · {v.comments || "expected"}</Check></span>
-                <span className="num">{inr(settleMap[v.id] || v.remaining)} of {inr(v.remaining)}</span>
-              </div>))}
+          <div className="settle">
+            <div className="settle-head"><b>{type === "Incoming" ? "This pays back money owed to you" : "This pays money you owe"}</b>
+              <span className="muted ssub">Tick what it settles; change the amount for a part payment.</span></div>
+            {settleList.map((v) => {
+              const on = (settleMap[v.id] ?? 0) > 0;
+              return (
+                <div key={v.id} className={`settle-row ${on ? "on" : ""}`}>
+                  <Check checked={on} label={`Settle ${v.party}`} onChange={(c) => {
+                    const left = Math.max(0, (paise ?? v.remaining) - Object.entries(settleMap).reduce((a, [k, x]) => a + (k === v.id ? 0 : x), 0));
+                    setSettle({ ...settleText, [v.id]: c ? toText(Math.min(v.remaining, left || v.remaining)) : "" });
+                  }} />
+                  <Avatar name={v.party} />
+                  <div className="settle-what"><div>{v.party}</div><div className="muted ssub ell">{v.comments || "Expected"} · {inr(v.remaining)} open</div></div>
+                  <label className="split-amt-in"><span>₹</span><input inputMode="decimal" aria-label={`Amount settled for ${v.party}`} placeholder="0" value={settleText[v.id] ?? ""}
+                    onChange={(e) => setSettle({ ...settleText, [v.id]: e.target.value.replace(/[^\d.,]/g, "") })} /></label>
+                </div>);
+            })}
+            {settleErr && <div className="err-text">{settleErr}</div>}
           </div>
         )}
-        {type === "Outgoing" && !entry && (splitOpen ? (
-          <div className="field"><label htmlFor="people">Expect money back from</label>
-            <input id="people" placeholder="Names, separated by commas" value={people} onChange={(e) => setPeople(e.target.value)} />
-            <div style={{ marginTop: 8 }}><Check checked={includeMe} onChange={setIncludeMe}>Split equally including me</Check></div>
-            {shares.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{splitPeople.map((p, i) => `${p} ${inr((includeMe ? shares.slice(1) : shares)[i])}`).join(" · ")}</div>}
-          </div>
-        ) : <div className="rowline"><button type="button" className="pill" onClick={() => setSplitOpen(true)}>+ Split / expect money back</button></div>)}
+        {type === "Outgoing" && (split ? (
+          <SplitEditor total={paise} value={split} payer={party} locked={paidOn} onChange={setSplit}
+            onRemove={() => { if ([...paidOn.values()].some((v) => v > 0)) { setError("Some people have already paid back; remove those paybacks first, or keep the split."); return; } setSplit(null); }} />
+        ) : <button type="button" className="split-open" onClick={() => setSplit(emptySplit())}>
+              <span className="split-open-ic"><Icon n="swap" /></span><span><b>Split with people</b><span className="muted ssub">Split equally or by amount; track who pays you back</span></span><Icon n="right" className="chev" /></button>)}
 
         {error && <div className="err-text" role="alert">{error}</div>}
         <button type="button" className="save" onClick={() => void submit()}>{entry ? "Save changes" : "Save"}</button>
