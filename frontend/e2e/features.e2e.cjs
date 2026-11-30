@@ -390,7 +390,9 @@ async function saveForm(p) {
   check(dn > 0 && new RegExp(`${dn} entr`).test(sumTxt), `tapping a category lists its entries for the range (${dn})`);
   await shot(p, "f-insights-drill");
   await drill.locator(".tx").first().click();
-  check(await p.getByRole("dialog", { name: "Edit entry" }).waitFor({ timeout: 4000 }).then(() => true, () => false), "an entry in the list opens for editing");
+  check(await drill.locator(".drill-detail .detail").waitFor({ timeout: 4000 }).then(() => true, () => false) && !(await p.getByRole("dialog", { name: "Edit entry" }).count()), "an entry in the list shows its details (not the edit form)");
+  await drill.locator(".drill-detail").getByRole("button", { name: "Edit" }).click();
+  check(await p.getByRole("dialog", { name: "Edit entry" }).waitFor({ timeout: 4000 }).then(() => true, () => false), "Edit in the details opens it for editing");
   await p.keyboard.press("Escape");
   const x = await p.request.get(`${BASE}/api/export.xlsx`);
   check(x.ok() && /spreadsheetml/.test(x.headers()["content-type"]) && (await x.body()).length > 5000, "export downloads an .xlsx");

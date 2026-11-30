@@ -892,3 +892,15 @@ button.ins-cat:hover { background: var(--surface-2); }
 }
 @media (min-width: 960px) and (max-width: 1180px) { .summary .big { font-size: 28px; } }
 .summary .big { white-space: nowrap; }
+
+/* Insights entry list: blurred page behind, details beside the list on desktop */
+.scrim:has(+ .sheet.drill) { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); background: rgba(10, 10, 5, .38); }
+.drill-head .iconbtn { flex: none; }
+.drill-row.on .tx { background: var(--accent-weak); }
+.drill-detail .detail { box-shadow: none; border: 1px solid var(--border); margin: 0; }
+@media (min-width: 960px) {
+  .sheet.drill.wide { width: 980px; max-width: calc(100vw - 48px); }
+  .drill-body.split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; align-items: start; }
+  .drill-body.split .drill-detail { position: sticky; top: 0; }
+}
+@media (max-width: 959px) { .drill-detail { padding-top: 4px; } }

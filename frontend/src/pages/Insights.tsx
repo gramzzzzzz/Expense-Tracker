@@ -1,10 +1,14 @@
 import { useMemo, useState } from "react";
 import { Amt } from "../components/Amt";
-import { DateRangePicker, rangeLabel, type Range } from "../components/DateRangePicker";
+import { DateRangePicker, rangeLabel } from "../components/DateRangePicker";
+import { drillEntries, NONE, sumIn, summarize, type Group, type Range } from "../logic/insights";
 import { useAllEntries, useCategories } from "../data/hooks";
-import type { Category, Entry, Tag } from "../data/db";
+import type { Entry, Tag } from "../data/db";
 import { Sheet } from "../components/Sheet";
 import { EntryRow } from "../components/EntryRow";
+import { EntryDetail } from "../components/EntryDetail";
+import { Icon } from "../components/Icon";
+import { useDesktop } from "../data/useDesktop";
 import { useAccountMap, useLinkMap, usePendingIds, useTags } from "../data/hooks";
 import { dayLabel } from "../logic/dates";
 import { inr } from "../logic/money";
@@ -13,8 +17,6 @@ import { inrShort } from "../logic/money";
 import { live } from "../logic/totals";
 
 type Period = "6" | "12" | "year" | "all" | "custom";
-interface MonthSum { everyday: number; invest: number; received: number }
-const NONE = "__none";
 
 /** Round a step up to 1, 2 or 5 × 10^n so the axis reads cleanly. */
 function niceStep(max: number, lines = 4) {
@@ -23,12 +25,12 @@ function niceStep(max: number, lines = 4) {
   return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
 }
 
-interface Drill { id: string; label: string; emoji?: string; group: "expense" | "investment" | "income" }
+interface Drill { id: string; label: string; emoji?: string; group: Group }
 
 export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
   const [drill, setDrill] = useState<Drill | null>(null);
   const entries = useAllEntries();
-  const categories = useCategories();
+  const categories = useCategories(true); // archived ones too: old entries still use them
   const cats = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const [period, setPeriod] = useState<Period>("12");
   const [picked, setPicked] = useState<string | null>(null);
@@ -47,70 +49,39 @@ export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
     const n = period === "6" ? 6 : 12;
     return { from: `${shiftMonth(now, -(n - 1))}-01`, to: endOfNow };
   }, [period, custom, entries, now]);
-  const months = useMemo(() => {
-    const out: string[] = [];
-    for (let m = range.from.slice(0, 7); m <= range.to.slice(0, 7) && out.length < 240; m = shiftMonth(m, 1)) out.push(m);
-    return out;
-  }, [range]);
-
-  const data = useMemo(() => {
-    const per = new Map<string, MonthSum>(months.map((m) => [m, { everyday: 0, invest: 0, received: 0 }]));
-    const byCat = new Map<string, Map<string, number>>(); // category → month → paise
-    for (const e of entries) {
-      if (!live(e) || (e.type !== "Outgoing" && e.type !== "Incoming") || e.date < range.from || e.date > range.to) continue;
-      const m = e.date.slice(0, 7);
-      const p = per.get(m);
-      if (!p) continue;
-      const c = e.categoryId ? cats.get(e.categoryId) : undefined;
-      if (e.type === "Outgoing") { if (c?.countsAs === "investment") p.invest += e.amountPaise; else p.everyday += e.amountPaise; }
-      else p.received += e.amountPaise;
-      const key = c?.id ?? NONE;
-      const mm = byCat.get(key) ?? new Map<string, number>();
-      mm.set(m, (mm.get(m) ?? 0) + e.amountPaise);
-      byCat.set(key, mm);
-    }
-    return { per, byCat };
-  }, [entries, cats, months, range]);
+  const data = useMemo(() => summarize(entries, cats, range, now), [entries, cats, range, now]);
+  const { months, per, tot, avg, avgDone, cur, prev, topReceived } = data;
+  const elapsed = { length: data.elapsed };
 
   const focus = hover ?? picked;
-  const sel = picked && data.per.has(picked) ? picked : null;
-  const inScope = (m: string) => (sel ? m === sel : true);
-  const sum = (mm: Map<string, number> | undefined) => [...(mm?.entries() ?? [])].reduce((a, [m, v]) => a + (inScope(m) ? v : 0), 0);
-
-  const tot = [...data.per.values()].reduce((a, p) => ({ everyday: a.everyday + p.everyday, invest: a.invest + p.invest, received: a.received + p.received }), { everyday: 0, invest: 0, received: 0 });
-  const elapsed = months.filter((m) => m <= now);
-  const avg = elapsed.length ? elapsed.reduce((a, m) => a + data.per.get(m)!.everyday, 0) / elapsed.length : 0;
-  const cur = data.per.get(now)?.everyday ?? 0;
-  const prev = data.per.get(shiftMonth(now, -1))?.everyday ?? 0;
-  const busiest = [...data.per.entries()].sort((a, b) => b[1].everyday - a[1].everyday)[0];
+  const sel = picked && per.has(picked) ? picked : null;
 
   // Chart scale
-  const top = Math.max(1, ...[...data.per.values()].map((p) => Math.max(p.everyday + p.invest, p.received)));
+  const top = Math.max(1, ...[...per.values()].map((p) => Math.max(p.expense + p.invest, p.received)));
   const step = niceStep(top);
   const ceil = step * Math.ceil(top / step);
   const ticks = Array.from({ length: Math.round(ceil / step) + 1 }, (_, i) => i * step);
   const pct = (v: number) => `${(v / ceil) * 100}%`;
 
-  const rows = (kind: Category["kind"], countsAs?: "investment" | "everyday") => {
-    const list = categories.filter((c) => !c.deletedAt && c.kind === kind && (countsAs === undefined || (c.countsAs === "investment") === (countsAs === "investment")))
-      .map((c) => ({ id: c.id, label: c.name, emoji: c.emoji, color: c.color, v: sum(data.byCat.get(c.id)), byM: data.byCat.get(c.id) }));
-    if (kind === "spend" && countsAs !== "investment") {
-      // Uncategorised outgoing entries
-      const none = new Map<string, number>();
-      for (const e of entries) if (live(e) && e.type === "Outgoing" && !e.categoryId && e.date >= range.from && e.date <= range.to) none.set(e.date.slice(0, 7), (none.get(e.date.slice(0, 7)) ?? 0) + e.amountPaise);
-      if (none.size) list.push({ id: NONE, label: "No category", emoji: "❔", color: "#94a3b8", v: sum(none), byM: none });
-    }
-    return list.sort((a, b) => b.v - a.v);
+  // One table per group. Rows: every category that has money in this group, plus (as "Nothing in …") the group's usual categories with none.
+  const rows = (g: Group) => {
+    const usual = categories.filter((c) => !c.deletedAt && !c.archived && (g === "income" ? c.kind === "income" : c.kind === "spend" && (c.countsAs === "investment") === (g === "investment")));
+    const keys = [...new Set([...data.by[g].keys(), ...usual.map((c) => c.id)])];
+    return keys.map((k) => {
+      const c = k === NONE ? undefined : cats.get(k);
+      const byM = data.by[g].get(k);
+      return { id: k, label: c ? c.name + (c.archived ? " (archived)" : "") : "No category", emoji: c ? c.emoji : "❔", color: c?.color ?? "#94a3b8", v: sumIn(byM, months, sel), byM };
+    }).sort((a, b) => b.v - a.v);
   };
-  const everydayRows = rows("spend", "everyday");
-  const investRows = rows("spend", "investment");
+  const everydayRows = rows("expense");
+  const investRows = rows("investment");
   const incomeRows = rows("income");
   const pLabel = period === "custom" && custom ? rangeLabel(custom) : periodLabel(period, months);
-  const days = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1);
+  const days = data.days;
   const scopeLabel = sel ? `${monthLong(sel)} ${sel.slice(0, 4)}` : pLabel;
   const nMonths = sel ? 1 : Math.max(1, elapsed.length);
 
-  const catTable = (list: ReturnType<typeof rows>, total: number, empty: string, group: Drill["group"]) => {
+  const catTable = (list: ReturnType<typeof rows>, total: number, empty: string, group: Group) => {
     const active = list.filter((r) => r.v > 0);
     const zero = list.filter((r) => r.v === 0);
     const max = active[0]?.v ?? 1;
@@ -135,7 +106,7 @@ export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
     </>);
   };
 
-  const fm = focus ? data.per.get(focus) : undefined;
+  const fm = focus ? per.get(focus) : undefined;
   return (
     <>
       <div className="ins-top">
@@ -147,13 +118,13 @@ export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
       </div>
 
       <section className="ins-stats">
-        <div className="ins-stat"><span className="label">Expenses</span><b><Amt v={tot.everyday} /></b><small className="muted">{pLabel}</small></div>
+        <div className="ins-stat"><span className="label">Expenses</span><b><Amt v={tot.expense} /></b><small className="muted">{pLabel}</small></div>
         <div className="ins-stat"><span className="label">Average per month</span><b><Amt v={Math.round(avg)} /></b><small className="muted">expenses, over {elapsed.length} month{elapsed.length === 1 ? "" : "s"}</small></div>
-        {period === "custom" && !months.includes(now) ? <div className="ins-stat"><span className="label">Average per day</span><b><Amt v={Math.round(tot.everyday / days)} /></b><small className="muted">expenses, over {days} day{days === 1 ? "" : "s"}</small></div> :
+        {period === "custom" && !months.includes(now) ? <div className="ins-stat"><span className="label">Average per day</span><b><Amt v={Math.round(tot.expense / days)} /></b><small className="muted">expenses, over {days} day{days === 1 ? "" : "s"}</small></div> :
         <div className="ins-stat"><span className="label">This month so far</span><b><Amt v={cur} /></b>
-          <small className={cur > avg ? "ins-delta up" : "ins-delta down"}>{avg ? `${cur >= avg ? "+" : "−"}${Math.round(Math.abs(cur - avg) / avg * 100)}% vs average` : "—"}{prev ? <span className="muted"> · last month <Amt v={prev} className="" /></span> : null}</small></div>}
+          <small className={cur > avgDone ? "ins-delta up" : "ins-delta down"}>{avgDone ? `${cur >= avgDone ? "+" : "−"}${Math.round(Math.abs(cur - avgDone) / avgDone * 100)}% vs earlier months` : "No earlier months to compare"}{prev ? <span className="muted"> · last month <Amt v={prev} className="" /></span> : null}</small></div>}
         <div className="ins-stat"><span className="label">Investments</span><b><Amt v={tot.invest} /></b><small className="muted">not counted in expenses</small></div>
-        <div className="ins-stat"><span className="label">Received</span><b className="in"><Amt v={tot.received} /></b><small className="muted">{busiest && busiest[1].everyday > 0 ? <>Biggest month: {monthShort(busiest[0])} {busiest[0].slice(2, 4)}</> : " "}</small></div>
+        <div className="ins-stat"><span className="label">Received</span><b className="in"><Amt v={tot.received} /></b><small className="muted">{topReceived && months.length > 1 ? <>Most in {monthShort(topReceived[0])} {topReceived[0].slice(0, 4)}: <Amt v={topReceived[1]} className="" /></> : " "}</small></div>
       </section>
 
       <div className="card">
@@ -162,7 +133,7 @@ export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
           <div className="legend"><span><i style={{ background: "var(--danger)" }} />Expenses</span><span><i style={{ background: "var(--warn)" }} />Investments</span><span><i style={{ background: "var(--in)" }} />Received</span></div>
         </div>
         <div className="ins-readout" aria-live="polite">
-          {fm && focus ? <><b>{monthLong(focus)} {focus.slice(0, 4)}</b><span>Expenses <Amt v={fm.everyday} className="num" /></span><span>Investments <Amt v={fm.invest} className="num" /></span><span>Received <Amt v={fm.received} className="num" /></span>{picked && !hover && <button className="link" onClick={() => setPicked(null)}>Show whole period</button>}</>
+          {fm && focus ? <><b>{monthLong(focus)} {focus.slice(0, 4)}</b><span>Expenses <Amt v={fm.expense} className="num" /></span><span>Investments <Amt v={fm.invest} className="num" /></span><span>Received <Amt v={fm.received} className="num" /></span>{picked && !hover && <button className="link" onClick={() => setPicked(null)}>Show whole period</button>}</>
             : <span className="muted">Tap or hover a month to see its numbers. Tap one to filter the categories below to that month.</span>}
         </div>
         <div className="ins-chart">
@@ -170,14 +141,14 @@ export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
           <div className="ins-plot-wrap">
             <div className="ins-plot" style={{ minWidth: months.length > 12 ? months.length * 30 : undefined }}>
               {ticks.map((t) => <i key={t} className="ins-grid" style={{ bottom: `calc(30px + (100% - 30px) * ${t / ceil})` }} />)}
-              {months.map((m) => { const p = data.per.get(m)!; return (
+              {months.map((m) => { const p = per.get(m)!; return (
                 <button key={m} className={`ins-col ${focus === m ? "on" : ""} ${m > now ? "future" : ""}`} aria-pressed={picked === m}
-                  aria-label={`${monthLong(m)} ${m.slice(0, 4)}: expenses ${inrShort(p.everyday)}, investments ${inrShort(p.invest)}, received ${inrShort(p.received)}`}
+                  aria-label={`${monthLong(m)} ${m.slice(0, 4)}: expenses ${inrShort(p.expense)}, investments ${inrShort(p.invest)}, received ${inrShort(p.received)}`}
                   onPointerEnter={(e) => e.pointerType === "mouse" && setHover(m)} onPointerLeave={() => setHover(null)}
                   onClick={() => setPicked(picked === m ? null : m)}>
                   <span className="ins-bars">
-                    <span className="ins-stack" style={{ height: pct(p.everyday + p.invest) }}>
-                      <span className="inv" style={{ flex: p.invest }} /><span className="ev" style={{ flex: p.everyday }} /></span>
+                    <span className="ins-stack" style={{ height: pct(p.expense + p.invest) }}>
+                      <span className="inv" style={{ flex: p.invest }} /><span className="ev" style={{ flex: p.expense }} /></span>
                     <span className="ins-in" style={{ height: pct(p.received) }} />
                   </span>
                   <span className="ins-x">{monthShort(m)}{(m.endsWith("-01") || m === months[0]) && <em>{m.slice(0, 4)}</em>}</span>
@@ -211,33 +182,43 @@ function periodLabel(p: Period, months: string[]) {
   return months.length ? `since ${monthShort(months[0])} ${months[0].slice(0, 4)}` : "all time";
 }
 
-/** Every entry behind one category row in Insights: same dates (or the picked month), same kind, that category. */
+/** Every entry behind one category row in Insights: same dates (or the picked month), same kind, that category.
+ * Tapping an entry shows its details next to the list (desktop) or in place of it (phone), with Close and Edit. */
 function DrillSheet({ drill, from, to, scope, onClose, onEdit }: { drill: Drill; from: string; to: string; scope: string; onClose: () => void; onEdit: (e: Entry) => void }) {
   const entries = useAllEntries();
-  const categories = useCategories();
+  const categories = useCategories(true);
   const cats = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const accts = useAccountMap();
   const pending = usePendingIds();
   const links = useLinkMap("entryTag");
   const tags = useTags();
-  const list = useMemo(() => entries.filter((e) => live(e) && e.date >= from && e.date <= to
-    && e.type === (drill.group === "income" ? "Incoming" : "Outgoing")
-    && (drill.id === NONE ? !e.categoryId : e.categoryId === drill.id))
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [entries, from, to, drill]);
+  const desktop = useDesktop();
+  const [open, setOpen] = useState<string | null>(null);
+  const list = useMemo(() => drillEntries(entries, cats, drill.group, drill.id, from, to), [entries, cats, drill, from, to]);
   const total = list.reduce((a, e) => a + e.amountPaise, 0);
   const days = [...new Set(list.map((e) => e.date))];
   const what = drill.group === "income" ? "Received" : drill.group === "investment" ? "Invested" : "Spent";
-  return (
-    <Sheet label={`${drill.label} entries`} onClose={onClose} className="drill">
+  const tagsOf = (id: string) => (links.get(id) ?? []).map((t) => tags.find((x) => x.id === t)).filter(Boolean) as Tag[];
+  const shown = open && list.some((e) => e.id === open) ? open : null;
+  const listView = (
+    <div className="drill-list">
       <div className="drill-head"><span className="drill-ic">{drill.emoji ?? "•"}</span>
-        <div style={{ flex: 1, minWidth: 0 }}><b>{drill.label}</b><div className="muted ssub">{drill.group === "income" ? "Received" : drill.group === "investment" ? "Investments" : "Expenses"} · {scope}</div></div></div>
+        <div style={{ flex: 1, minWidth: 0 }}><b>{drill.label}</b><div className="muted ssub">{drill.group === "income" ? "Received" : drill.group === "investment" ? "Investments" : "Expenses"} · {scope}</div></div>
+        <button className="iconbtn sm" aria-label="Close list" onClick={onClose}><Icon n="x" /></button></div>
       <div className="drill-sum"><div><span className="label">{what}</span><b className={`num ${drill.group === "income" ? "in-text" : ""}`}>{inr(total)}</b></div>
         <div className="muted">{list.length} entr{list.length === 1 ? "y" : "ies"}{list.length ? ` · average ${inr(Math.round(total / list.length))}` : ""}</div></div>
       {!list.length && <div className="empty">No entries.</div>}
       {days.map((d) => (
         <div key={d}><div className="day"><span>{dayLabel(d)} {d.slice(0, 4)}</span><span className="num">{inr(list.filter((e) => e.date === d).reduce((a, e) => a + e.amountPaise, 0))}</span></div>
-          <div className="list">{list.filter((e) => e.date === d).map((e) => <EntryRow key={e.id} e={e} cats={cats} accts={accts} pending={pending.has(e.id)}
-            tags={(links.get(e.id) ?? []).map((t) => tags.find((x) => x.id === t)).filter(Boolean) as Tag[]} onClick={() => onEdit(e)} />)}</div></div>))}
+          <div className="list">{list.filter((e) => e.date === d).map((e) => (
+            <div key={e.id} className={`drill-row ${shown === e.id ? "on" : ""}`}>
+              <EntryRow e={e} cats={cats} accts={accts} pending={pending.has(e.id)} tags={tagsOf(e.id)} onClick={() => setOpen(shown === e.id ? null : e.id)} /></div>))}</div></div>))}
+    </div>);
+  const detail = shown && <div className="drill-detail"><EntryDetail id={shown} tagsOf={tagsOf} onEdit={onEdit} onClose={() => setOpen(null)} /></div>;
+  return (
+    <Sheet label={`${drill.label} entries`} onClose={onClose} className={`drill ${desktop && shown ? "wide" : ""}`}>
+      {desktop ? <div className={`drill-body ${shown ? "split" : ""}`}>{listView}{detail}</div> : (shown ? detail : listView)}
     </Sheet>
   );
 }
+

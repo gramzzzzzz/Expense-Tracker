@@ -120,6 +120,7 @@ cd frontend && npm ci && npx vitest run && npm run build              # unit tes
 ET_DATA_DIR=/tmp/et ET_STATIC_DIR=$PWD/frontend/dist PYTHONPATH=backend .venv/bin/uvicorn app.main:app --port 8001
 node frontend/e2e/offline.e2e.cjs     # needs a fresh data dir; PLAYWRIGHT=<path to playwright> BASE=...
 node frontend/e2e/expected.e2e.cjs    # fresh data dir: splits and expected money end to end, checked against the server
+node frontend/e2e/insights.e2e.cjs    # fresh data dir: Insights numbers vs the server data, drill-down, at 1440 and 390 px
 ```
 
 `npm run dev` proxies `/api` to port 8001.
@@ -141,13 +142,13 @@ All six milestones of the design doc are built:
 * **Expected money**: both directions, optional date, partial settlement, one payment settling several items,
   write-off.
 * **Notifications** (in the app only, no push), backup file of unsynced changes with chosen location + restore,
-  .xlsx export in the sheet's layout, insights (6 / 12 months, this year, all time or a custom date range from a calendar picker with quick ranges such as last month and financial year; tap the month or year in any calendar to jump straight to it; tap a category to see its entries; month chart with exact figures per month, every category with share and monthly average, investments kept separate from expenses), exact amount on hover/tap wherever amounts are rounded, settings for categories (editor with type, counts as expense/investment, icon, colour, archive), accounts, means (rename, merge), notifications. Expected page: totals by person with "Received all", an item detail with every payment (unlink), the source expense and the whole split.
+  .xlsx export in the sheet's layout, insights (6 / 12 months, this year, all time or a custom date range from a calendar picker with quick ranges such as last month and financial year; tap the month or year in any calendar to jump straight to it; tap a category to see its entries, and an entry to see its details beside the list; month chart with exact figures per month, every category with share and monthly average, investments kept separate from expenses), exact amount on hover/tap wherever amounts are rounded, settings for categories (editor with type, counts as expense/investment, icon, colour, archive), accounts, means (rename, merge), notifications. Expected page: totals by person with "Received all", an item detail with every payment (unlink), the source expense and the whole split.
 
 Desktop: months and All entries show a table with a side panel (entry details, or the entry form docked there).
 Not built: typing entries directly into a table row; the docked form is used instead (key N).
 
 Tests use made-up data only. `pytest` (30, including the import script and export on a generated sample sheet:
-`backend/tests/sample_sheet.py`), `vitest` (31), end-to-end `frontend/e2e/{offline,features,expected}.e2e.cjs` (`expected` walks splits, paybacks, edits, deletes, write-offs, offline and the export, and checks the month summary layout at 360 / 390 / 1440 px), and `ui-audit.e2e.cjs` (every page and dialog at 360 / 390 / 1440 px: no sideways scrolling, nothing past the right edge, no native browser controls or dialogs; screenshots in /tmp/audit) (`features`
+`backend/tests/sample_sheet.py`), `vitest` (41), end-to-end `frontend/e2e/{offline,features,expected,insights}.e2e.cjs` (`expected` walks splits, paybacks, edits, deletes, write-offs, offline and the export, and checks the month summary layout at 360 / 390 / 1440 px), and `ui-audit.e2e.cjs` (every page and dialog at 360 / 390 / 1440 px: no sideways scrolling, nothing past the right edge, no native browser controls or dialogs; screenshots in /tmp/audit) (`features`
 needs full Chromium: Playwright's headless shell crashes on File System Access writes).
 
 ## Implementation notes that refine the design doc

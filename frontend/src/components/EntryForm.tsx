@@ -402,7 +402,7 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
           <button type="button" className={`pill ${date === today() ? "on" : ""}`} onClick={() => setDate(today())}><Icon n="cal" /> Today</button>
           <button type="button" className={`pill ${date === yesterday() ? "on" : ""}`} onClick={() => setDate(yesterday())}>Yesterday</button>
           <DatePicker label="Date" value={date} onChange={(d) => d && setDate(d)} allowNone={false} quick={false}
-            pill={{ text: date !== today() && date !== yesterday() ? dayLabel(date) : "Pick date", on: date !== today() && date !== yesterday() }} />
+            pill={{ text: date !== today() && date !== yesterday() ? `${dayLabel(date)} ’${date.slice(2, 4)}` : "Pick date", on: date !== today() && date !== yesterday() }} />
         </div>
         <div className="rowline" style={{ flexWrap: "wrap" }} aria-label="Tags">
           {selTags.map((t) => (
