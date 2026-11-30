@@ -131,16 +131,16 @@ All six milestones of the design doc are built:
   PWA shell, nightly server backups (`data/backups`, 30 kept).
 * **Import**: one-time script `scripts/import_sheet.py` (see above).
 * **Entry**: Spent / Received / Transfer, autocomplete with inline completion, autofill with Undo, strict accounts,
-  means list, optional category (never on transfers), currencies with on-demand rates (Frankfurter, cached per
+  means list, optional category (never on transfers), searchable currency picker (every ISO currency, by code or name) with on-demand rates (Frankfurter, cached per
   currency and date; "Rate needed" offline, filled in later), breakdown lines, tags, split / expect money back,
   settling expected money, search (`#tag`, `>1000`), month/year picker, month notes.
 * **All entries** page: search and the same filters (type, tag, category, account) across every month.
-* **Tags**: create/edit, pin (top of Tags, sidebar, one-tap chip in the entry form), apply only when picked / between dates / always, defaults (currency, fixed rate, means,
+* **Tags**: create/edit/delete (no archive, no tag kinds), pin (top of Tags, sidebar, one-tap chip in the entry form), apply only when picked / between dates / always, defaults (currency, fixed rate, means,
   account, category), tag page (net cost, months, where it went, paid to, still expected), add past entries.
 * **Expected money**: both directions, optional date, partial settlement, one payment settling several items,
   write-off.
 * **Notifications** (in the app only, no push), backup file of unsynced changes with chosen location + restore,
-  .xlsx export in the sheet's layout, insights, settings for accounts / means / categories / notifications.
+  .xlsx export in the sheet's layout, insights (period switch, month chart with exact figures per month, every category with share and monthly average, investments kept separate), exact amount on hover/tap wherever amounts are rounded, settings for accounts / means / categories / notifications.
 
 Desktop: months and All entries show a table with a side panel (entry details, or the entry form docked there).
 Not built: typing entries directly into a table row; the docked form is used instead (key N).

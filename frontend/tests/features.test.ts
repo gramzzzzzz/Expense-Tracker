@@ -43,7 +43,6 @@ describe("tags", () => {
     expect(isActiveFor(t({ activeMode: "on" }), "2026-01-01")).toBe(true);
     expect(isActiveFor(t({ activeMode: "dates", startDate: "2026-11-18", endDate: "2026-12-07" }), "2026-11-20")).toBe(true);
     expect(isActiveFor(t({ activeMode: "dates", startDate: "2026-11-18", endDate: "2026-12-07" }), "2026-12-08")).toBe(false);
-    expect(isActiveFor(t({ activeMode: "on", archived: true }), "2026-11-20")).toBe(false);
   });
 });
 

@@ -31,7 +31,7 @@ export function AllEntriesPage({ desktop, selected, onSelect, onEdit }: { deskto
   return (
     <>
       <input className="searchbox" aria-label="Search entries" placeholder="Search: names, breakdown, #tag, >1000" value={q} onChange={(e) => setQ(e.target.value)} />
-      <FilterBar f={f} set={setF} tags={tags.filter((x) => !x.archived)} cats={catList} accts={accountList} />
+      <FilterBar f={f} set={setF} tags={tags} cats={catList} accts={accountList} />
       <div className="day"><span>{list.length} entries</span><span className="num">−{inr(t.spent)} · +{inr(t.received)}</span></div>
       {desktop ? <EntryTable entries={shown} cats={cats} accts={accts} tagsOf={tagsOf} pending={pending} selected={selected} onSelect={onSelect} showYear />
         : <div className="list">{shown.map((e) => (

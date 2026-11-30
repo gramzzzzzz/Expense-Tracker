@@ -1,4 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
+import { Amt } from "./Amt";
 import { useMemo, useState } from "react";
 import { db } from "../data/db";
 import { live } from "../logic/totals";
@@ -45,8 +46,8 @@ export function MonthPicker({ month, onPick, onClose }: { month: string; onPick:
             <button key={m} className={`mcell ${m === month ? "on" : ""} ${m === cur ? "now" : ""} ${s ? "" : "none"}`}
               aria-current={m === month ? "date" : undefined} onClick={() => onPick(m)}>
               <span>{monthShort(m)}</span>
-              {s && s.out > 0 && <small className="num mo" aria-label={`spent ${inrShort(s.out)}`}>↑ {inrShort(s.out)}</small>}
-              {s && s.inc > 0 && <small className="num mi" aria-label={`received ${inrShort(s.inc)}`}>↓ {inrShort(s.inc)}</small>}
+              {s && s.out > 0 && <small className="num mo" aria-label={`spent ${inrShort(s.out)}`}><Amt v={s.out} prefix="↑ " className="" /></small>}
+              {s && s.inc > 0 && <small className="num mi" aria-label={`received ${inrShort(s.inc)}`}><Amt v={s.inc} prefix="↓ " className="" /></small>}
               {!s && <small>—</small>}
             </button>
           );

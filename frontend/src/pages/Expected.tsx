@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
+import { Amt } from "../components/Amt";
 import type { Expected, Tag } from "../data/db";
 import { useAllEntries, useExpected, useLinkMap, useSettlements, useTags } from "../data/hooks";
 import { create, remove, save, setLinks } from "../data/repo";
 import { buildIndex, suggest } from "../logic/autocomplete";
 import { dayLabel, isoDate, today } from "../logic/dates";
 import { isOpen, view, type ExpView } from "../logic/expected";
-import { inr, inrShort, paiseToInput, parseAmount } from "../logic/money";
+import { inr, paiseToInput, parseAmount } from "../logic/money";
 import { Avatar } from "../components/Avatar";
 import { TagPill } from "../components/EntryRow";
 import { Icon } from "../components/Icon";
@@ -34,7 +35,7 @@ export function ExpectedPage({ onSettle }: { onSettle: (p: Preset) => void }) {
   const row = (e: ExpView) => {
     const badge = e.status === "written-off" ? <span className="badge">Written off</span>
       : e.status === "settled" ? <span className="badge">Settled</span>
-      : e.status === "partial" ? <span className="badge part">{inrShort(e.settled)} of {inrShort(e.amountPaise)}</span>
+      : e.status === "partial" ? <span className="badge part"><Amt v={e.settled} className="" /> of <Amt v={e.amountPaise} className="" /></span>
       : e.overdue ? <span className="badge late">Overdue · {dayLabel(e.expectedDate!).replace(/^\w+ /, "")}</span>
       : e.expectedDate ? <span className="badge">By {dayLabel(e.expectedDate).replace(/^\w+ /, "")}</span> : <span className="badge">No date</span>;
     return (
@@ -57,7 +58,7 @@ export function ExpectedPage({ onSettle }: { onSettle: (p: Preset) => void }) {
   return (
     <>
       <section className="summary"><div><div className="label">Coming back to you</div><div className="big num" style={{ color: "var(--in)" }}>{inr(sumIn)}</div></div>
-        <div className="row"><div className="stat"><span className="label">You owe</span><b className="num">{inrShort(sumOut)}</b></div>
+        <div className="row"><div className="stat"><span className="label">You owe</span><b><Amt v={sumOut} /></b></div>
           <div className="stat"><span className="label">Overdue</span><b className="num" style={{ color: overdue ? "var(--danger)" : undefined }}>{overdue}</b></div>
           <div className="stat"><span className="label">Open</span><b className="num">{open.length}</b></div></div></section>
       <div className="chips">{([["open", "Open"], ["in", "Owed to me"], ["out", "I owe"], ["settled", "Settled"]] as [Filter, string][]).map(([f, l]) =>

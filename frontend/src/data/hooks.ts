@@ -39,10 +39,10 @@ export const useSync = () => useSyncExternalStore(subscribe, getStatus);
 
 // ---------- tags / expected ----------
 import type { Expected, Link, Settlement, Tag } from "./db";
-export function useTags(includeArchived = true): Tag[] {
+export function useTags(_unused?: boolean): Tag[] {
   const all = useLiveQuery(() => db.tag.toArray(), [], []);
-  return useMemo(() => all.filter((t) => t.name && !t.deletedAt && (includeArchived || !t.archived))
-    .sort((a, b) => (b.startDate ?? b.createdAt as string ?? "").localeCompare(a.startDate ?? a.createdAt as string ?? "")), [all, includeArchived]);
+  return useMemo(() => all.filter((t) => t.name && !t.deletedAt)
+    .sort((a, b) => (b.startDate ?? b.createdAt as string ?? "").localeCompare(a.startDate ?? a.createdAt as string ?? "")), [all]);
 }
 /** ownerId -> tag ids currently present */
 export function useLinkMap(kind: "entryTag" | "expectedTag"): Map<string, string[]> {

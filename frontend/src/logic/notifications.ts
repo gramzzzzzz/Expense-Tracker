@@ -78,7 +78,7 @@ export function compute(i: Inputs): Notification[] {
         title: `Still waiting: ${e.party} · ${inr(e.remaining)}`, body: `${e.comments ? e.comments + " · " : ""}no expected date set`, action: { label: "Open", kind: "expected", id: e.id } });
   }
   for (const t of i.tags) {
-    if (!t.name || t.deletedAt || t.archived) continue;
+    if (!t.name || t.deletedAt) continue;
     if (on("tagStart") && t.activeMode === "dates" && t.startDate === today)
       out.push({ key: `tagstart:${t.id}:${t.startDate}`, event: "tagStart", icon: t.emoji ?? "🏷", tone: "", at: i.now,
         title: `${t.name} starts today`, body: "New entries will get this tag until it ends.", action: { label: "Open", kind: "tag", id: t.id } });

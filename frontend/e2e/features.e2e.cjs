@@ -79,7 +79,7 @@ async function saveForm(p) {
   await p.getByRole("button", { name: "Edit", exact: true }).click();
   await p.getByLabel("Starts").fill("2026-11-18");
   await p.getByLabel("Ends").fill("2026-12-31");
-  await p.getByRole("radio", { name: "Between its dates" }).click();
+  await p.getByRole("radio", { name: "Automatically between its dates" }).click();
   await p.getByLabel("Default means").fill("Gpay");
   await p.getByRole("button", { name: /^Default account/ }).click(); await p.getByRole("option", { name: "Alpha Bank" }).click();
   await p.getByRole("button", { name: /^Default category/ }).click(); await p.getByRole("option", { name: /Travel/ }).click();
@@ -175,7 +175,9 @@ async function saveForm(p) {
   // ---- currencies ----
   await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
   await openForm(p);
-  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByRole("radio", { name: /USD$/ }).click();
+  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByLabel("Search currencies").fill("dollar");
+  check(await p.getByRole("option", { name: /USD.*US Dollar/ }).isVisible(), "currency search finds USD by name");
+  await p.getByRole("option", { name: /^USD/ }).click();
   await p.getByLabel("Amount", { exact: true }).fill("12.40");
   await p.locator("#party").fill("Uber");
   await p.locator(".conv", { hasText: "≈" }).waitFor({ timeout: 15000 }).catch(() => {});
@@ -185,7 +187,8 @@ async function saveForm(p) {
 
   await ctx.setOffline(true);
   await openForm(p);
-  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByRole("radio", { name: /THB$/ }).click();
+  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByLabel("Search currencies").fill("baht");
+  await p.getByRole("option", { name: /^THB/ }).click();
   await p.getByLabel("Amount", { exact: true }).fill("350");
   await p.locator("#party").fill("Tuk tuk");
   await p.waitForTimeout(500);
@@ -258,7 +261,13 @@ async function saveForm(p) {
   await shot(p, "f-search");
   await p.keyboard.press("Escape");
   await p.goto(BASE + "/#/insights");
-  await p.locator(".mchart").waitFor();
+  await p.locator(".ins-chart").waitFor();
+  check(!(await p.getByText("Top places and people").count()), "insights has no places/people list");
+  check((await p.locator(".ins-x").first().innerText()).length >= 3, "chart months have full short names");
+  await p.locator(".ins-col").last().click();
+  check(/\d{4}/.test(await p.locator(".ins-readout").innerText()), "tapping a month shows its numbers");
+  const amt = p.locator(".amtx").first();
+  if (await amt.count()) { await amt.hover(); check(/₹[\d,]+\.\d\d/.test(await p.locator(".amt-tip").innerText()), "hovering a rounded amount shows the exact amount"); }
   await shot(p, "f-insights");
   const x = await p.request.get(`${BASE}/api/export.xlsx`);
   check(x.ok() && /spreadsheetml/.test(x.headers()["content-type"]) && (await x.body()).length > 5000, "export downloads an .xlsx");

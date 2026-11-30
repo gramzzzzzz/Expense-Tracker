@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
+import { Amt } from "../components/Amt";
 import type { Entry, Tag } from "../data/db";
 import { useAccountMap, useAccounts, useCategories, useCategoryMap, useLinkMap, useMonthEntries, usePendingIds, useTags } from "../data/hooks";
 import { dayLabel, monthLong, today } from "../logic/dates";
-import { inr, inrShort } from "../logic/money";
+import { inr } from "../logic/money";
 import { isActiveFor } from "../logic/tags";
 import { byCategory, live, totals } from "../logic/totals";
 import { EntryRow } from "../components/EntryRow";
@@ -51,16 +52,16 @@ export function MonthPage({ month, desktop, selected, onEdit, onSelect, onAdd, o
         <button onClick={() => onTag(activeNow[0].id)}>Open</button></div>}
       <section className="summary" aria-label="Month summary">
         <div><div className="label">Spent in {monthLong(month)}{isFiltered(f) ? " · filtered" : ""}</div><div className="big num">{inr(t.spent)}</div>
-          {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} everyday · {inrShort(t.investments)} investments</div>}
+          {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} everyday · <Amt v={t.investments} className="" /> investments</div>}
           {!isFiltered(f) && tagShare.map(({ tg, v }) => <div className="split num" key={tg.id}>of which {tg.emoji} {tg.name} {inr(v)}</div>)}</div>
         <div className="row">
-          <div className="stat in"><span className="label">Received</span><b className="num">{inrShort(t.received)}</b></div>
-          <div className="stat"><span className="label">Net</span><b className="num">{net < 0 ? "−" : "+"}{inrShort(Math.abs(net)).replace("−", "")}</b></div>
-          <div className="stat"><span className="label">Transfers</span><b className="num muted">{inrShort(t.transfers)}</b></div>
+          <div className="stat in"><span className="label">Received</span><b><Amt v={t.received} /></b></div>
+          <div className="stat"><span className="label">Net</span><b><Amt v={Math.abs(net)} prefix={net < 0 ? "−" : "+"} /></b></div>
+          <div className="stat"><span className="label">Transfers</span><b className="muted"><Amt v={t.transfers} /></b></div>
         </div>
         {catBars.length > 0 && <div className="barwrap">
           <div className="bar">{catBars.map(([k, v]) => <span key={k ?? "none"} style={{ flex: v, background: color(k) }} title={name(k)} />)}</div>
-          <div className="legend">{catBars.slice(0, desktop ? 6 : 4).map(([k, v]) => <span key={k ?? "none"}><i style={{ background: color(k) }} />{name(k)} <b className="num">{inrShort(v)}</b></span>)}</div>
+          <div className="legend">{catBars.slice(0, desktop ? 6 : 4).map(([k, v]) => <span key={k ?? "none"}><i style={{ background: color(k) }} />{name(k)} <b><Amt v={v} /></b></span>)}</div>
         </div>}
       </section>
       <FilterBar f={f} set={setF} tags={monthTags} cats={monthCats} accts={accountList} />

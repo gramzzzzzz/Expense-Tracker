@@ -4,7 +4,7 @@ import { db, type Entry, type Link, type Tag } from "../data/db";
 import { useAccounts, useAllEntries, useCategories, useExpected, useMeansList, useSettlements, useTags } from "../data/hooks";
 import { create, remove, save, setLinks } from "../data/repo";
 import { buildIndex, ghost, norm, suggest, type Suggestion } from "../logic/autocomplete";
-import { COMMON, digits, formatMoney, fromMinor, symbol, toMinor, toPaise } from "../logic/currency";
+import { digits, formatMoney, fromMinor, symbol, toMinor, toPaise } from "../logic/currency";
 import { dayLabel, today, yesterday } from "../logic/dates";
 import { proposeSettlement, splitEqual, view } from "../logic/expected";
 import { inr, paiseToInput, parseAmount } from "../logic/money";
@@ -14,6 +14,7 @@ import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { Check } from "./Select";
+import { CurrencyPicker } from "./CurrencyPicker";
 
 type T = Entry["type"];
 type F = "means" | "accountId" | "categoryId" | "currency";
@@ -59,7 +60,6 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
   const [active, setActive] = useState(0);
   const [focusParty, setFocusParty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [curOpen, setCurOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [people, setPeople] = useState("");
   const [includeMe, setIncludeMe] = useState(true);
@@ -229,7 +229,7 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
     onClose();
   }
   async function createTag(name: string) {
-    const id = await create("tag", { name, emoji: "🏷", color: TAG_COLORS[tags.length % TAG_COLORS.length], kind: "other", activeMode: "off", archived: false, defaults: {} });
+    const id = await create("tag", { name, emoji: "🏷", color: TAG_COLORS[tags.length % TAG_COLORS.length], activeMode: "off", defaults: {} });
     setTagIds([...(tagIds ?? []), id]);
     setTagQ("");
     setTagOpen(false);
@@ -256,14 +256,11 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
           ))}
         </div>
         <div className="amount">
-          <button type="button" className="curbtn" aria-label={`Currency ${cur}`} aria-expanded={curOpen} onClick={() => setCurOpen(!curOpen)}>{cur} <Icon n="down" className="chev" /></button>
+          <CurrencyPicker compact value={cur} onChange={(c) => { setCur(c || "INR"); touch("currency"); }} />
           <span className="cur">{symbol(cur)}</span>
           <input ref={amountRef} inputMode="decimal" placeholder="0" aria-label="Amount" value={amount}
             onChange={(e) => setAmount(e.target.value.replace(digits(cur) ? /[^\d.,]/g : /[^\d,]/g, ""))} className="num" />
         </div>
-        {curOpen && <div className="catrow" style={{ marginBottom: 6 }} role="radiogroup" aria-label="Currency">
-          {[...new Set([cur, ...COMMON])].map((c) => <button type="button" key={c} role="radio" aria-checked={c === cur} className={`pill ${c === cur ? "on" : ""}`}
-            onClick={() => { setCur(c); touch("currency"); setCurOpen(false); }}>{symbol(c)} {c}</button>)}</div>}
         {cur !== "INR" && (
           <div className="conv num">
             {paise ? <>≈ {inr(paise)} · </> : null}
@@ -368,7 +365,7 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
               style={{ width: "100%", border: "1px solid var(--border)", borderRadius: 10, padding: "7px 9px", background: "var(--surface)" }} /></div>
             {tagChoices.slice(0, 6).map((t) => (
               <div key={t.id} className="opt" role="option" onMouseDown={(e) => { e.preventDefault(); setTagIds([...(tagIds ?? []), t.id]); setTagOpen(false); setTagQ(""); }}>
-                <div className="av" style={{ background: t.color, color: "#fff" }}>{t.emoji}</div><div>{t.name}</div><div className="r">{t.archived ? "archived" : ""}</div></div>))}
+                <div className="av" style={{ background: t.color, color: "#fff" }}>{t.emoji}</div><div>{t.name}</div><div className="r" /></div>))}
             {tagQ.trim() && !tags.some((t) => norm(t.name) === norm(tagQ)) && (
               <div className="opt new" onMouseDown={(e) => { e.preventDefault(); void createTag(tagQ.trim()); }}><Icon n="plus" /><div>Create “{tagQ.trim()}”</div></div>)}
           </div>

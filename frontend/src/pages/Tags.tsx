@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
+import { Amt } from "../components/Amt";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Entry, type Tag } from "../data/db";
 import { useAccountMap, useAllEntries, useCategoryMap, useExpected, useLinkMap, usePendingIds, useSettlements, useTags } from "../data/hooks";
 import { save, setLinks } from "../data/repo";
 import { dayLabel, monthLong, today } from "../logic/dates";
 import { isOpen, view } from "../logic/expected";
-import { inr, inrShort } from "../logic/money";
+import { inr } from "../logic/money";
 import { isActiveFor } from "../logic/tags";
 import { live } from "../logic/totals";
 import { EntryRow } from "../components/EntryRow";
@@ -27,30 +28,27 @@ export function TagsPage({ onOpen }: { onOpen: (id: string) => void }) {
   const entries = useAllEntries();
   const links = useLinkMap("entryTag");
   const [editing, setEditing] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
   const now = today();
   const groups: [string, Tag[]][] = [
-    ["Pinned", tags.filter((t) => t.pinned && !t.archived)],
+    ["Pinned", tags.filter((t) => t.pinned)],
     ["Active", tags.filter((t) => !t.pinned && isActiveFor(t, now))],
-    ["Tags", tags.filter((t) => !t.pinned && !t.archived && !isActiveFor(t, now))],
-    ["Archived", tags.filter((t) => t.archived)],
+    ["Tags", tags.filter((t) => !t.pinned && !isActiveFor(t, now))],
   ];
   return (
     <>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><button className="btn-s" onClick={() => setEditing(true)}>+ New tag</button></div>
       {!tags.length && <div className="empty">Tags group entries such as a trip, while each entry still appears in its own month.</div>}
-      {groups.map(([title, list]) => list.length > 0 && (title !== "Archived" || showArchived) && (
+      {groups.map(([title, list]) => list.length > 0 && (
         <div key={title}><div className="day"><span>{title}</span><span>{list.length}</span></div>
           <div className="list">{list.map((t) => {
             const s = tagStats(t.id, entries, links);
             return (
               <div className="tx" key={t.id} role="button" tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(k) => k.key === "Enter" && onOpen(t.id)}>
                 <div className="av" style={{ background: t.color, color: "#fff" }}>{t.emoji}</div>
-                <div style={{ minWidth: 0 }}><div className="t">{t.pinned && <Icon n="pin" className="tiny" />}{t.name}</div><div className="s">{[range(t), `${s.list.length} entries`].filter(Boolean).join(" · ")}</div></div>
+                <div style={{ minWidth: 0 }}><div className="t tline">{t.pinned && <Icon n="pin" className="tiny" />}<span className="ell">{t.name}</span></div><div className="s">{[range(t), `${s.list.length} entries`].filter(Boolean).join(" · ")}</div></div>
                 <div className="amt num">{inr(s.net)}<small>net cost</small></div>
               </div>);
           })}</div></div>))}
-      {groups[3][1].length > 0 && <button className="link" onClick={() => setShowArchived(!showArchived)}>{showArchived ? "Hide" : "Show"} archived ({groups[3][1].length})</button>}
       {editing && <TagEditor onClose={() => setEditing(false)} onSaved={onOpen} />}
     </>
   );
@@ -86,7 +84,7 @@ export function TagPage({ id, onEdit, onBack }: { id: string; onEdit: (e: Entry)
   const bars = (m: Map<string, number>) => {
     const arr = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
     const max = arr[0]?.[1] ?? 1;
-    return arr.map(([k, v]) => <div className="hbar" key={k}><span className="ell">{k}</span><div className="track"><span style={{ width: `${(v / max) * 100}%`, background: tag.color }} /></div><span className="num">{inrShort(v)}</span></div>);
+    return arr.map(([k, v]) => <div className="hbar" key={k}><span className="ell">{k}</span><div className="track"><span style={{ width: `${(v / max) * 100}%`, background: tag.color }} /></div><Amt v={v} /></div>);
   };
   const activeNow = isActiveFor(tag, today());
   const d = tag.defaults ?? {};
@@ -95,12 +93,12 @@ export function TagPage({ id, onEdit, onBack }: { id: string; onEdit: (e: Entry)
     <>
       <button className="link" onClick={onBack}>‹ All tags</button>
       <section className="hero" style={{ background: `linear-gradient(135deg, ${tag.color}, color-mix(in srgb, ${tag.color} 60%, #000))` }}>
-        <div className="k">{tag.emoji} {tag.kind ? tag.kind[0].toUpperCase() + tag.kind.slice(1) : "Tag"}{range(tag) ? ` · ${range(tag)}` : ""}</div>
+        <div className="k">{tag.emoji} Tag{range(tag) ? ` · ${range(tag)}` : ""}</div>
         <h2>{tag.name}</h2>
         <div className="k">Net cost so far</div><div className="big num">{inr(s.net)}</div>
         {tag.budgetPaise ? <div className="k">Budget {inr(tag.budgetPaise)} · {s.net > tag.budgetPaise ? `${inr(s.net - tag.budgetPaise)} over` : `${inr(tag.budgetPaise - s.net)} left`}</div> : null}
         {activeNow && <div className="live"><i />Active: new entries get this tag</div>}
-        <div className="grid"><div>Paid<b className="num">{inrShort(s.paid)}</b></div><div>Got back<b className="num">{inrShort(s.back)}</b></div><div>Expected<b className="num">{inrShort(expAmt)}</b></div></div>
+        <div className="grid"><div>Paid<b><Amt v={s.paid} /></b></div><div>Got back<b><Amt v={s.back} /></b></div><div>Expected<b><Amt v={expAmt} /></b></div></div>
       </section>
       <div className="row-actions" style={{ marginBottom: 14 }}>
         <button aria-pressed={!!tag.pinned} onClick={() => void save("tag", tag.id, { pinned: !tag.pinned })}><Icon n="pin" /> {tag.pinned ? "Unpin" : "Pin"}</button>

@@ -63,8 +63,8 @@ async function run(b, w) {
 
   await step('form: currency', async () => {
     await p.getByRole('button', { name: /Add entry|New entry/ }).first().click(); await p.locator('#party').waitFor();
-    await p.getByRole('button', { name: /^Currency/ }).click(); await p.getByRole('radio', { name: /USD$/ }).waitFor(); await shot('form-currency');
-    await p.getByRole('radio', { name: /USD$/ }).click(); await p.getByLabel('Amount', { exact: true }).fill('12.5');
+    await p.getByRole('button', { name: /^Currency/ }).click(); await p.getByLabel('Search currencies').fill('dol'); await shot('form-currency');
+    await p.getByRole('option', { name: /^USD/ }).click(); await p.getByLabel('Amount', { exact: true }).fill('12.5');
   });
   await step('form: suggestions', async () => { await p.locator('#party').fill('co'); await p.locator('#party-list').waitFor(); await shot('form-suggest'); await p.locator('#party').press('Enter'); });
   await step('form: means list', async () => { await p.locator('#means').fill(''); await p.locator('#means').click(); await p.locator('.field.combo .sel-list').waitFor(); await shot('form-means'); await p.locator('#means').press('Escape'); });
@@ -79,18 +79,19 @@ async function run(b, w) {
   await step('tag page', async () => { await p.locator('.tx').first().click(); await p.locator('.hero').waitFor(); await shot('tag'); });
   await step('tag editor dropdowns', async () => {
     await p.getByRole('button', { name: 'Edit', exact: true }).click(); await p.locator('#tname').waitFor();
-    for (const l of ['Default currency', 'Default account', 'Default category']) {
+    await p.getByRole('button', { name: /^Default currency/ }).click(); await p.getByLabel('Search currencies').fill('yen'); await shot('tageditor-currency');
+    await p.getByRole('option', { name: /^JPY/ }).click();
+    for (const l of ['Default account', 'Default category']) {
       await p.getByRole('button', { name: new RegExp('^' + l) }).click(); await p.getByRole('listbox').waitFor();
       if (l === 'Default category') await shot('tageditor-open-dropdown');
       await p.getByRole('option').nth(1).click(); await p.getByRole('listbox').waitFor({ state: 'detached' });
     }
-    await p.getByRole('button', { name: /^Default currency/ }).focus(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter');
     await shot('tageditor'); await close();
   });
   await step('add past entries', async () => { await p.getByRole('button', { name: 'Add past entries' }).click(); await p.getByRole('dialog').waitFor(); await shot('addpast'); await close(); });
   await step('expected', async () => { await go('#/expected', '.summary'); await shot('expected'); });
   await step('expect form', async () => { await p.getByRole('button', { name: 'Expect money' }).click(); await p.locator('#eparty').waitFor(); await shot('expect-form'); await close(); });
-  await step('insights', async () => { await go('#/insights', '.mchart'); await shot('insights'); });
+  await step('insights', async () => { await go('#/insights', '.ins-chart'); await shot('insights'); await p.locator('.ins-col').nth(-2).click(); await shot('insights-month'); });
   await step('settings', async () => { await go('#/settings', '.sgroup'); await shot('settings'); });
   const settingsRow = async (s) => { await p.goto(B + '/#/settings'); await p.reload(); await p.locator('.sgroup').first().waitFor();
     await p.locator('.sgroup .sline', { hasText: s }).first().click(); await p.waitForTimeout(150); };
