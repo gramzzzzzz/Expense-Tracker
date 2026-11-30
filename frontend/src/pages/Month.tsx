@@ -1,31 +1,36 @@
 import { useMemo, useState } from "react";
 import type { Entry, Tag } from "../data/db";
-import { useAccountMap, useCategoryMap, useLinkMap, useMonthEntries, usePendingIds, useTags } from "../data/hooks";
+import { useAccountMap, useAccounts, useCategories, useCategoryMap, useLinkMap, useMonthEntries, usePendingIds, useTags } from "../data/hooks";
 import { dayLabel, monthLong, today } from "../logic/dates";
 import { inr, inrShort } from "../logic/money";
 import { isActiveFor } from "../logic/tags";
 import { byCategory, live, totals } from "../logic/totals";
 import { EntryRow } from "../components/EntryRow";
+import { EntryTable } from "../components/EntryTable";
+import { applyFilter, FilterBar, isFiltered, NO_FILTER, type Filter } from "../components/Filters";
 import { MonthNotes } from "../components/MonthNotes";
 
-type Filter = "all" | "Outgoing" | "Incoming" | "Internal Transfer" | `tag:${string}`;
-
-export function MonthPage({ month, onEdit, onAdd, onTag }: { month: string; onEdit: (e: Entry) => void; onAdd: () => void; onTag: (id: string) => void }) {
+export function MonthPage({ month, desktop, selected, onEdit, onSelect, onAdd, onTag }: {
+  month: string; desktop: boolean; selected: string | null; onEdit: (e: Entry) => void; onSelect: (e: Entry) => void; onAdd: () => void; onTag: (id: string) => void;
+}) {
   const raw = useMonthEntries(month);
   const cats = useCategoryMap();
   const accts = useAccountMap();
+  const accountList = useAccounts();
+  const catList = useCategories();
   const pending = usePendingIds();
   const tags = useTags();
   const links = useLinkMap("entryTag");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [f, setF] = useState<Filter>(NO_FILTER);
   const tagsOf = (id: string) => (links.get(id) ?? []).map((t) => tags.find((x) => x.id === t)).filter(Boolean) as Tag[];
+  const base = useMemo(() => raw.filter((e) => !e.deletedAt && e.date && e.type), [raw]);
   const monthTags = useMemo(() => {
-    const ids = new Set(raw.filter(live).flatMap((e) => links.get(e.id) ?? []));
-    return tags.filter((t) => ids.has(t.id));
-  }, [raw, links, tags]);
-  const entries = useMemo(() => raw.filter((e) => !e.deletedAt && e.date && e.type).filter((e) =>
-    filter === "all" || (filter.startsWith("tag:") ? links.get(e.id)?.includes(filter.slice(4)) : e.type === filter))
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))), [raw, filter, links]);
+    const ids = new Set(base.flatMap((e) => links.get(e.id) ?? []));
+    return tags.filter((t) => ids.has(t.id) || t.pinned);
+  }, [base, links, tags]);
+  const monthCats = useMemo(() => catList.filter((c) => base.some((e) => e.categoryId === c.id)), [base, catList]);
+  const entries = useMemo(() => applyFilter(base, f, (id) => links.get(id) ?? [])
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))), [base, f, links]);
   const t = totals(entries, cats);
   const catBars = byCategory(entries);
   const days = useMemo(() => {
@@ -37,19 +42,17 @@ export function MonthPage({ month, onEdit, onAdd, onTag }: { month: string; onEd
   const name = (id: string | null) => (id ? cats.get(id)?.name ?? "Unknown" : "No category");
   const net = t.received - t.spent;
   const activeNow = tags.filter((x) => isActiveFor(x, today()));
-  const tagShare = monthTags.map((tg) => ({ tg, v: raw.filter((e) => live(e) && e.type === "Outgoing" && links.get(e.id)?.includes(tg.id)).reduce((s, e) => s + e.amountPaise, 0) })).filter((x) => x.v);
-  const chips: [Filter, string, string?][] = [["all", "All"], ["Outgoing", "Outgoing"], ["Incoming", "Incoming"], ["Internal Transfer", "Transfers"],
-    ...monthTags.map((tg) => [`tag:${tg.id}`, `${tg.emoji ?? ""} ${tg.name}`, tg.color] as [Filter, string, string])];
+  const tagShare = monthTags.map((tg) => ({ tg, v: base.filter((e) => live(e) && e.type === "Outgoing" && links.get(e.id)?.includes(tg.id)).reduce((s, e) => s + e.amountPaise, 0) })).filter((x) => x.v);
 
   return (
     <>
-      {activeNow.length > 0 && <div className="banner" style={{ background: "var(--surface)", boxShadow: "var(--shadow)" }}>
+      {activeNow.length > 0 && <div className="banner info">
         {activeNow.map((x) => <b key={x.id} style={{ color: x.color }}>{x.emoji} {x.name}</b>)} is on · new entries are tagged
         <button onClick={() => onTag(activeNow[0].id)}>Open</button></div>}
       <section className="summary" aria-label="Month summary">
-        <div><div className="label">Spent in {monthLong(month)}{filter !== "all" ? " · filtered" : ""}</div><div className="big num">{inr(t.spent)}</div>
+        <div><div className="label">Spent in {monthLong(month)}{isFiltered(f) ? " · filtered" : ""}</div><div className="big num">{inr(t.spent)}</div>
           {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} everyday · {inrShort(t.investments)} investments</div>}
-          {filter === "all" && tagShare.map(({ tg, v }) => <div className="split num" key={tg.id}>of which {tg.emoji} {tg.name} {inr(v)}</div>)}</div>
+          {!isFiltered(f) && tagShare.map(({ tg, v }) => <div className="split num" key={tg.id}>of which {tg.emoji} {tg.name} {inr(v)}</div>)}</div>
         <div className="row">
           <div className="stat in"><span className="label">Received</span><b className="num">{inrShort(t.received)}</b></div>
           <div className="stat"><span className="label">Net</span><b className="num">{net < 0 ? "−" : "+"}{inrShort(Math.abs(net)).replace("−", "")}</b></div>
@@ -57,16 +60,13 @@ export function MonthPage({ month, onEdit, onAdd, onTag }: { month: string; onEd
         </div>
         {catBars.length > 0 && <div className="barwrap">
           <div className="bar">{catBars.map(([k, v]) => <span key={k ?? "none"} style={{ flex: v, background: color(k) }} title={name(k)} />)}</div>
-          <div className="legend">{catBars.slice(0, 4).map(([k, v]) => <span key={k ?? "none"}><i style={{ background: color(k) }} />{name(k)} <b className="num">{inrShort(v)}</b></span>)}</div>
+          <div className="legend">{catBars.slice(0, desktop ? 6 : 4).map(([k, v]) => <span key={k ?? "none"}><i style={{ background: color(k) }} />{name(k)} <b className="num">{inrShort(v)}</b></span>)}</div>
         </div>}
       </section>
-      <div className="chips" role="group" aria-label="Filter">
-        {chips.map(([f, l, c]) => (
-          <button key={f} className={`chip ${filter === f ? "on" : ""}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-            {c && <span className="sw" style={{ background: c }} />}{l}</button>))}
-      </div>
-      {!days.length && <div className="empty">No entries in {monthLong(month)} {month.slice(0, 4)}.<br /><button className="btn-s" onClick={onAdd}>Add the first one</button></div>}
-      {days.map(([d, list]) => {
+      <FilterBar f={f} set={setF} tags={monthTags} cats={monthCats} accts={accountList} />
+      {!days.length && <div className="empty">{isFiltered(f) ? "Nothing matches this filter." : <>No entries in {monthLong(month)} {month.slice(0, 4)}.<br /><button className="btn-s" onClick={onAdd}>Add the first one</button></>}</div>}
+      {desktop && days.length > 0 && <EntryTable entries={entries} cats={cats} accts={accts} tagsOf={tagsOf} pending={pending} selected={selected} onSelect={onSelect} />}
+      {!desktop && days.map(([d, list]) => {
         const spent = list.filter((e) => live(e) && e.type === "Outgoing").reduce((s, e) => s + e.amountPaise, 0);
         return (
           <div key={d}>

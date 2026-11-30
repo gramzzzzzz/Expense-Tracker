@@ -103,7 +103,7 @@ async function serverEntries(request) {
   await lp.getByLabel("Password", { exact: true }).fill(PW);
   await lp.getByRole("button", { name: "Sign in" }).click();
   await lp.locator(".mtitle").waitFor();
-  await lp.waitForFunction(() => document.querySelectorAll(".tx").length === 4, null, { timeout: 15000 });
+  await lp.waitForFunction(() => document.querySelectorAll(".tx, table.grid tbody tr:not(.dayrow)").length === 4, null, { timeout: 15000 });
   check(true, "laptop signed in and pulled all 4 entries");
   if (SHOTS) await lp.screenshot({ path: `${SHOTS}/e2e-laptop-dark.png` });
 
@@ -112,7 +112,8 @@ async function serverEntries(request) {
   await page2.locator("#comments").fill("phone edit");
   await page2.getByRole("button", { name: "Save changes" }).click();
   await page2.waitForTimeout(300);
-  await lp.locator(".tx", { hasText: "Arjun" }).click();
+  await lp.locator("table.grid tbody tr", { hasText: "Arjun" }).click();
+  await lp.getByRole("button", { name: "Edit", exact: true }).click();
   await lp.locator("#comments").fill("laptop edit");
   await lp.getByRole("button", { name: "Save changes" }).click();
   await waitSynced(lp);
@@ -125,7 +126,8 @@ async function serverEntries(request) {
   console.log("      conflicts:", JSON.stringify(conflicts.map((c) => [c.field, c.keptValue, c.replacedValue])));
   check(conflicts.length === 1 && conflicts[0].replacedValue === "phone edit", "same field edited on both: later edit kept, other logged for review");
   await lp.reload();
-  await lp.locator(".tx", { hasText: "Arjun" }).click();
+  await lp.locator("table.grid tbody tr", { hasText: "Arjun" }).click();
+  await lp.getByRole("button", { name: "Edit", exact: true }).click();
   check((await lp.locator("#comments").inputValue()) === "laptop edit", "both devices converge on the later edit");
   await lp.keyboard.press("Escape");
 

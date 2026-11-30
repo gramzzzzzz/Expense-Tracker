@@ -9,7 +9,7 @@ const TIMEOUT_MS = 8000;
 const MIN_BACKOFF = 5000;
 const MAX_BACKOFF = 5 * 60_000;
 
-export type SyncState = "idle" | "syncing" | "offline" | "unreachable" | "signin" | "attention";
+export type SyncState = "idle" | "syncing" | "offline" | "unreachable" | "signin" | "proxy" | "attention";
 export interface SyncStatus {
   state: SyncState;
   pending: number;
@@ -42,6 +42,8 @@ export async function refreshPending() {
 }
 
 class AuthNeeded extends Error {}
+/** A login proxy in front of the app (Authelia, Cloudflare Access) wants the user to sign in again. */
+class ProxyAuthNeeded extends Error {}
 class Unreachable extends Error {}
 
 async function post(body: unknown): Promise<any> {
@@ -55,17 +57,21 @@ async function post(body: unknown): Promise<any> {
       headers: { "Content-Type": "application/json", "X-Requested-With": "expense-tracker" },
       body: JSON.stringify(body),
       signal: ctl.signal,
+      redirect: "manual", // a proxy redirecting to its login page must not look like "server unreachable"
     });
   } catch {
     throw new Unreachable("network");
   } finally {
     clearTimeout(t);
   }
-  if (r.status === 401 || r.status === 403) throw new AuthNeeded();
-  // A Cloudflare Access login page arrives as HTML (after a redirect): treat as "sign in".
+  if (r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400)) throw new ProxyAuthNeeded();
   const type = r.headers.get("content-type") ?? "";
-  if (r.redirected || !type.includes("application/json")) {
-    if (r.ok || r.status === 302) throw new AuthNeeded();
+  const json = type.includes("application/json");
+  // The app's own 401/403 is JSON with a "detail"; a proxy's 401/403 (or an HTML login page) is not.
+  if ((r.status === 401 || r.status === 403) && !json) throw new ProxyAuthNeeded();
+  if (r.status === 401 || r.status === 403) throw new AuthNeeded();
+  if (!json) {
+    if (r.ok) throw new ProxyAuthNeeded();
     throw new Unreachable(`HTTP ${r.status}`);
   }
   if (r.status === 426) throw new Error("This version is too old for the server. Reload to update.");
@@ -157,7 +163,8 @@ export function syncNow(): Promise<void> {
       backoff = 0;
     } catch (e) {
       await refreshPending();
-      if (e instanceof AuthNeeded) set({ state: "signin", progress: null });
+      if (e instanceof ProxyAuthNeeded) set({ state: "proxy", progress: null });
+      else if (e instanceof AuthNeeded) set({ state: "signin", progress: null });
       else {
         const offline = typeof navigator !== "undefined" && navigator.onLine === false;
         set({

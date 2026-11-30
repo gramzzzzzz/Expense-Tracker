@@ -8,6 +8,7 @@ export default defineConfig({
     VitePWA({
       registerType: "prompt",
       injectRegister: false,
+      useCredentials: true, // send cookies with the manifest request, so a login proxy (Authelia) lets it through
       manifest: {
         name: "Ledger",
         short_name: "Ledger",

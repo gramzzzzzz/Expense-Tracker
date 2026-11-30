@@ -81,16 +81,16 @@ async function saveForm(p) {
   await p.getByLabel("Ends").fill("2026-12-31");
   await p.getByRole("radio", { name: "Between its dates" }).click();
   await p.getByLabel("Default means").fill("Gpay");
-  await p.getByLabel("Default account").selectOption({ label: "Alpha Bank" });
-  await p.getByLabel("Default category").selectOption({ label: "🚆 Travel" });
+  await p.getByRole("button", { name: /^Default account/ }).click(); await p.getByRole("option", { name: "Alpha Bank" }).click();
+  await p.getByRole("button", { name: /^Default category/ }).click(); await p.getByRole("option", { name: /Travel/ }).click();
   await p.getByRole("button", { name: "Save tag" }).click();
   await p.locator(".hero .live").waitFor();
   check(true, "tag set to apply between its dates, with defaults");
   await shot(p, "f-tag");
 
   // ---- pin a tag: top of Tags, one tap in the entry form ----
-  await p.getByRole("button", { name: "📌 Pin" }).click();
-  await p.getByRole("button", { name: "📌 Unpin" }).waitFor();
+  await p.getByRole("button", { name: "Pin", exact: true }).click();
+  await p.getByRole("button", { name: "Unpin", exact: true }).waitFor();
   await p.goto(BASE + "/#/tags");
   check(/Pinned/i.test(await p.locator(".day").first().innerText()), "pinned tag listed first under Pinned");
   await openForm(p);
@@ -175,7 +175,7 @@ async function saveForm(p) {
   // ---- currencies ----
   await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
   await openForm(p);
-  await p.getByLabel("Currency").selectOption("USD");
+  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByRole("radio", { name: /USD$/ }).click();
   await p.getByLabel("Amount", { exact: true }).fill("12.40");
   await p.locator("#party").fill("Uber");
   await p.locator(".conv", { hasText: "≈" }).waitFor({ timeout: 15000 }).catch(() => {});
@@ -185,7 +185,7 @@ async function saveForm(p) {
 
   await ctx.setOffline(true);
   await openForm(p);
-  await p.getByLabel("Currency").selectOption("THB");
+  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByRole("radio", { name: /THB$/ }).click();
   await p.getByLabel("Amount", { exact: true }).fill("350");
   await p.locator("#party").fill("Tuk tuk");
   await p.waitForTimeout(500);
@@ -265,7 +265,7 @@ async function saveForm(p) {
 
   // ---- desktop dark screenshots ----
   await lp.goto(BASE + "/#/month/2026-11");
-  await lp.waitForFunction(() => document.querySelectorAll(".tx").length > 5);
+  await lp.waitForFunction(() => document.querySelectorAll("table.grid tbody tr").length > 5);
   await shot(lp, "f-desktop-dark-month");
   await lp.goto(BASE + "/#/expected");
   await shot(lp, "f-desktop-dark-expected");

@@ -94,6 +94,23 @@ newer data, the server doesn't have it, and it is never re-sent. Pick one of the
   open the app and sign in: it downloads the restored state. Changes a device had not synced are lost, unless they
   are in its backup file of unsynced changes.
 
+## Behind Authelia (or another login proxy)
+
+* **Session expiry:** when the proxy's session ends, sync requests get its redirect or 401 instead of the app. The
+  app recognises both and shows "Your login session expired · Sign in again", which reloads the page through the
+  proxy's login. Entries stay queued on the device meanwhile. The app's own login (90 days) is separate.
+* **Set in Authelia for this site:** a long `remember_me` session and a generous `inactivity`, so trips aren't
+  interrupted. Defaults are short.
+* **Installing:** the manifest is requested with cookies (`crossorigin="use-credentials"`). If installing still fails,
+  add an Authelia `bypass` rule for `/manifest.webmanifest`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`
+  (public, nothing sensitive). Keep `/api` protected.
+* **iPhone Home Screen app:** it has its own cookies, so sign in to Authelia once inside it; check that sync works
+  afterwards.
+* **Unaffected:** offline use, opening the app (served from the device), export (a normal page load).
+  Exchange-rate fetches and update checks simply wait until you're signed in again.
+* **Scripts:** run `import_sheet.py` against the local address (not through Authelia). `check_cloudflare.sh` sees
+  Authelia's login page; use it with a temporary bypass.
+
 ## Develop
 
 ```sh
@@ -117,6 +134,7 @@ All six milestones of the design doc are built:
   means list, optional category (never on transfers), currencies with on-demand rates (Frankfurter, cached per
   currency and date; "Rate needed" offline, filled in later), breakdown lines, tags, split / expect money back,
   settling expected money, search (`#tag`, `>1000`), month/year picker, month notes.
+* **All entries** page: search and the same filters (type, tag, category, account) across every month.
 * **Tags**: create/edit, pin (top of Tags, sidebar, one-tap chip in the entry form), apply only when picked / between dates / always, defaults (currency, fixed rate, means,
   account, category), tag page (net cost, months, where it went, paid to, still expected), add past entries.
 * **Expected money**: both directions, optional date, partial settlement, one payment settling several items,
@@ -124,10 +142,11 @@ All six milestones of the design doc are built:
 * **Notifications** (in the app only, no push), backup file of unsynced changes with chosen location + restore,
   .xlsx export in the sheet's layout, insights, settings for accounts / means / categories / notifications.
 
-Not built: the desktop spreadsheet-style inline entry row (the desktop uses the same entry dialog, opened with N).
+Desktop: months and All entries show a table with a side panel (entry details, or the entry form docked there).
+Not built: typing entries directly into a table row; the docked form is used instead (key N).
 
 Tests use made-up data only. `pytest` (30, including the import script and export on a generated sample sheet:
-`backend/tests/sample_sheet.py`), `vitest` (25), end-to-end `frontend/e2e/{offline,features}.e2e.cjs` (`features`
+`backend/tests/sample_sheet.py`), `vitest` (25), end-to-end `frontend/e2e/{offline,features}.e2e.cjs`, and `ui-audit.e2e.cjs` (every page and dialog at 360 / 390 / 1440 px: no sideways scrolling, nothing past the right edge, no native browser controls or dialogs; screenshots in /tmp/audit) (`features`
 needs full Chromium: Playwright's headless shell crashes on File System Access writes).
 
 ## Implementation notes that refine the design doc

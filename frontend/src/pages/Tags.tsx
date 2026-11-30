@@ -9,8 +9,9 @@ import { inr, inrShort } from "../logic/money";
 import { isActiveFor } from "../logic/tags";
 import { live } from "../logic/totals";
 import { EntryRow } from "../components/EntryRow";
-import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
+import { Icon } from "../components/Icon";
+import { Check } from "../components/Select";
 import { TagEditor } from "../components/TagEditor";
 
 function tagStats(tagId: string, entries: Entry[], links: Map<string, string[]>) {
@@ -36,7 +37,7 @@ export function TagsPage({ onOpen }: { onOpen: (id: string) => void }) {
   ];
   return (
     <>
-      <button className="save" style={{ marginBottom: 6 }} onClick={() => setEditing(true)}><Icon n="plus" /> New tag</button>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><button className="btn-s" onClick={() => setEditing(true)}>+ New tag</button></div>
       {!tags.length && <div className="empty">Tags group entries such as a trip, while each entry still appears in its own month.</div>}
       {groups.map(([title, list]) => list.length > 0 && (title !== "Archived" || showArchived) && (
         <div key={title}><div className="day"><span>{title}</span><span>{list.length}</span></div>
@@ -45,7 +46,7 @@ export function TagsPage({ onOpen }: { onOpen: (id: string) => void }) {
             return (
               <div className="tx" key={t.id} role="button" tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(k) => k.key === "Enter" && onOpen(t.id)}>
                 <div className="av" style={{ background: t.color, color: "#fff" }}>{t.emoji}</div>
-                <div style={{ minWidth: 0 }}><div className="t">{t.pinned ? "📌 " : ""}{t.name}</div><div className="s">{[range(t), `${s.list.length} entries`].filter(Boolean).join(" · ")}</div></div>
+                <div style={{ minWidth: 0 }}><div className="t">{t.pinned && <Icon n="pin" className="tiny" />}{t.name}</div><div className="s">{[range(t), `${s.list.length} entries`].filter(Boolean).join(" · ")}</div></div>
                 <div className="amt num">{inr(s.net)}<small>net cost</small></div>
               </div>);
           })}</div></div>))}
@@ -102,7 +103,7 @@ export function TagPage({ id, onEdit, onBack }: { id: string; onEdit: (e: Entry)
         <div className="grid"><div>Paid<b className="num">{inrShort(s.paid)}</b></div><div>Got back<b className="num">{inrShort(s.back)}</b></div><div>Expected<b className="num">{inrShort(expAmt)}</b></div></div>
       </section>
       <div className="row-actions" style={{ marginBottom: 14 }}>
-        <button aria-pressed={!!tag.pinned} onClick={() => void save("tag", tag.id, { pinned: !tag.pinned })}>{tag.pinned ? "📌 Unpin" : "📌 Pin"}</button>
+        <button aria-pressed={!!tag.pinned} onClick={() => void save("tag", tag.id, { pinned: !tag.pinned })}><Icon n="pin" /> {tag.pinned ? "Unpin" : "Pin"}</button>
         <button onClick={() => setEditing(true)}>Edit</button>
         <button onClick={() => setAdding(true)}>Add past entries</button>
       </div>
@@ -140,8 +141,8 @@ function AddPast({ tag, entries, links, onClose }: { tag: Tag; entries: Entry[];
       <input aria-label="Filter" placeholder="Filter by name or breakdown" value={q} onChange={(e) => setQ(e.target.value)}
         style={{ width: "100%", border: "1px solid var(--border)", borderRadius: 10, padding: "8px 10px", background: "var(--surface)", margin: "6px 0" }} />
       <div className="list">{cands.map((e) => (
-        <label className="acct-row" key={e.id}><input type="checkbox" checked={sel.has(e.id)} onChange={(x) => { const n = new Set(sel); if (x.target.checked) n.add(e.id); else n.delete(e.id); setSel(n); }} />
-          <span style={{ flex: 1 }}>{e.type === "Internal Transfer" ? "Transfer" : e.party} <span className="muted">· {dayLabel(e.date)}</span></span><span className="num">{inr(e.amountPaise)}</span></label>))}
+        <div className="acct-row" key={e.id}><span style={{ flex: 1, minWidth: 0 }}><Check checked={sel.has(e.id)} onChange={(v) => { const n = new Set(sel); if (v) n.add(e.id); else n.delete(e.id); setSel(n); }}>
+          {e.type === "Internal Transfer" ? "Transfer" : e.party} <span className="muted">· {dayLabel(e.date)}</span></Check></span><span className="num">{inr(e.amountPaise)}</span></div>))}
         {!cands.length && <div className="acct-row muted">Nothing to add.</div>}</div>
       <button className="save" disabled={!sel.size} onClick={async () => {
         for (const eid of sel) await setLinks("entryTag", eid, [...(links.get(eid) ?? []), tag.id]);

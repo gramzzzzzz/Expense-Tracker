@@ -13,6 +13,7 @@ import { isActiveFor, liveTag, TAG_COLORS } from "../logic/tags";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
+import { Check } from "./Select";
 
 type T = Entry["type"];
 type F = "means" | "accountId" | "categoryId" | "currency";
@@ -21,7 +22,7 @@ interface Line { text: string; amount: string }
 export interface Preset { type?: T; party?: string; amountPaise?: number; tagIds?: string[]; settleIds?: string[]; date?: string }
 type Saved = (msg: string, undo?: () => void) => void;
 
-export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; preset?: Preset; onClose: () => void; onSaved: Saved }) {
+export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: { entry?: Entry; preset?: Preset; onClose: () => void; onSaved: Saved; docked?: boolean }) {
   const accounts = useAccounts();
   const meansList = useMeansList();
   const cats = useCategories();
@@ -58,7 +59,7 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
   const [active, setActive] = useState(0);
   const [focusParty, setFocusParty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [moreCats, setMoreCats] = useState(false);
+  const [curOpen, setCurOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [people, setPeople] = useState("");
   const [includeMe, setIncludeMe] = useState(true);
@@ -136,13 +137,13 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
   const sugg = focusParty && !picked ? suggest(index, party, type) : [];
   const ghostText = focusParty && !picked ? ghost(party, sugg[0]) : "";
   const catsForType = cats.filter((c) => c.kind === (type === "Incoming" ? "income" : "spend"));
+  // every category, most used first (learned from entries in the app), the selected one at the front
   const topCats = useMemo(() => {
     const count = new Map<string, number>();
     all.forEach((e) => e.categoryId && e.type === type && count.set(e.categoryId, (count.get(e.categoryId) ?? 0) + 1));
-    const top = [...catsForType].sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0) || (a.sort ?? 0) - (b.sort ?? 0)).slice(0, 3);
-    const sel = categoryId ? catsForType.find((c) => c.id === categoryId) : undefined;
-    if (sel && !top.includes(sel)) top.unshift(sel);
-    return top;
+    const ranked = [...catsForType].sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0) || (a.sort ?? 0) - (b.sort ?? 0));
+    const sel = categoryId ? ranked.find((c) => c.id === categoryId) : undefined;
+    return sel ? [sel, ...ranked.filter((c) => c !== sel)] : ranked;
   }, [all, catsForType, categoryId, type]);
   const meansIsNew = !!means.trim() && !meansList.some((m) => norm(m.name) === norm(means));
 
@@ -239,8 +240,14 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
   };
   const tagChoices = tags.filter((t) => liveTag(t) && !(tagIds ?? []).includes(t.id) && (!tagQ || norm(t.name).includes(norm(tagQ))));
 
-  return (
-    <Sheet label={entry ? "Edit entry" : "New entry"} onClose={onClose}>
+  useEffect(() => {
+    if (!docked) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [docked, onClose]);
+  const title = entry ? "Edit entry" : "New entry";
+  const body = (
       <div onKeyDown={onKey}>
         <div className="seg" role="radiogroup" aria-label="Type">
           {TYPES.map(([t, l]) => (
@@ -249,13 +256,14 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
           ))}
         </div>
         <div className="amount">
-          <select className="curbtn" aria-label="Currency" value={cur} onChange={(e) => { setCur(e.target.value); touch("currency"); }}>
-            {[...new Set([cur, ...COMMON])].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <button type="button" className="curbtn" aria-label={`Currency ${cur}`} aria-expanded={curOpen} onClick={() => setCurOpen(!curOpen)}>{cur} <Icon n="down" className="chev" /></button>
           <span className="cur">{symbol(cur)}</span>
           <input ref={amountRef} inputMode="decimal" placeholder="0" aria-label="Amount" value={amount}
             onChange={(e) => setAmount(e.target.value.replace(digits(cur) ? /[^\d.,]/g : /[^\d,]/g, ""))} className="num" />
         </div>
+        {curOpen && <div className="catrow" style={{ marginBottom: 6 }} role="radiogroup" aria-label="Currency">
+          {[...new Set([cur, ...COMMON])].map((c) => <button type="button" key={c} role="radio" aria-checked={c === cur} className={`pill ${c === cur ? "on" : ""}`}
+            onClick={() => { setCur(c); touch("currency"); setCurOpen(false); }}>{symbol(c)} {c}</button>)}</div>}
         {cur !== "INR" && (
           <div className="conv num">
             {paise ? <>≈ {inr(paise)} · </> : null}
@@ -268,15 +276,15 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
         {isXfer ? (
           <>
             <div className="xfer2">
-              <div className="field"><label htmlFor="from">From account</label>
-                <select id="from" value={accountId} onChange={(e) => { setAccountId(e.target.value); touch("accountId"); }}>
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select></div>
+              <div className="field"><label id="from-l">From account</label>
+                <div className="catrow" role="radiogroup" aria-labelledby="from-l">{accounts.map((a) => (
+                  <button type="button" key={a.id} role="radio" aria-checked={accountId === a.id} className={`pill ${accountId === a.id ? "on" : ""}`}
+                    onClick={() => { setAccountId(a.id); touch("accountId"); }}>{a.name}</button>))}</div></div>
               <span className="xarrow">→</span>
-              <div className="field"><label htmlFor="to">To account</label>
-                <select id="to" value={toAccountId ?? ""} onChange={(e) => setToAccountId(e.target.value)}>
-                  {accounts.filter((a) => a.id !== accountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select></div>
+              <div className="field"><label id="to-l">To account</label>
+                <div className="catrow" role="radiogroup" aria-labelledby="to-l">{accounts.filter((a) => a.id !== accountId).map((a) => (
+                  <button type="button" key={a.id} role="radio" aria-checked={toAccountId === a.id} className={`pill ${toAccountId === a.id ? "on" : ""}`}
+                    onClick={() => setToAccountId(a.id)}>{a.name}</button>))}</div></div>
             </div>
             <MeansField means={means} setMeans={(v) => { setMeans(v); touch("means"); }} options={meansIndex} isNew={meansIsNew} />
             <div className="filled"><Icon n="check" /><span>Between your own accounts. Not counted as spent or received, and has no category.</span></div>
@@ -318,12 +326,12 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
               <div className="filled"><Icon n="check" /><span>Filled from {filledFrom}</span>
                 <button type="button" onClick={() => { setTouched(new Set(["means", "accountId", "categoryId", "currency"])); setMeans(""); setCategoryId(null); setCur("INR"); setFilledFrom(null); }}>Undo</button></div>
             )}
-            <div className="two">
+            <div className="stack">
               <MeansField means={means} setMeans={(v) => { setMeans(v); touch("means"); }} options={meansIndex} isNew={meansIsNew} />
-              <div className="field"><label htmlFor="acct">Account</label>
-                <select id="acct" value={accountId} onChange={(e) => { setAccountId(e.target.value); touch("accountId"); }}>
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select></div>
+              <div className="field"><label id="acct-l">Account</label>
+                <div className="catrow" role="radiogroup" aria-labelledby="acct-l">{accounts.map((a) => (
+                  <button type="button" key={a.id} role="radio" aria-checked={accountId === a.id} className={`pill ${accountId === a.id ? "on" : ""}`}
+                    onClick={() => { setAccountId(a.id); touch("accountId"); }}>{a.name}</button>))}</div></div>
             </div>
             <div className="field"><label>Category <span className="muted" style={{ fontWeight: 400 }}>· optional</span></label>
               <div className="catrow">
@@ -331,12 +339,6 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
                   <button type="button" key={c.id} className={`pill ${categoryId === c.id ? "on" : ""}`} aria-pressed={categoryId === c.id}
                     onClick={() => { setCategoryId(categoryId === c.id ? null : c.id); touch("categoryId"); }}>{c.emoji} {c.name}{categoryId === c.id ? " ✕" : ""}</button>
                 ))}
-                {!moreCats ? <button type="button" className="pill" onClick={() => setMoreCats(true)}>More…</button> : (
-                  <select aria-label="Category" value={categoryId ?? ""} onChange={(e) => { setCategoryId(e.target.value || null); touch("categoryId"); }} style={{ width: "auto" }}>
-                    <option value="">No category</option>
-                    {catsForType.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
-                  </select>
-                )}
               </div>
             </div>
           </>
@@ -356,7 +358,7 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
               onClick={() => setTagIds((tagIds ?? []).filter((x) => x !== t.id))}>{t.emoji} {t.name} ✕</button>))}
           {tags.filter((t) => t.pinned && !(tagIds ?? []).includes(t.id)).map((t) => (
             <button type="button" key={t.id} className="pill" aria-label={`Add pinned tag ${t.name}`}
-              onClick={() => setTagIds([...(tagIds ?? []), t.id])}>📌 {t.emoji} {t.name}</button>))}
+              onClick={() => setTagIds([...(tagIds ?? []), t.id])}><Icon n="pin" className="tiny" />{t.emoji} {t.name}</button>))}
           <button type="button" className="pill" aria-expanded={tagOpen} onClick={() => setTagOpen(!tagOpen)}>+ Tag</button>
         </div>
         {tagOpen && (
@@ -391,17 +393,17 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
         {settleList.length > 0 && (
           <div className="field"><label>This {type === "Incoming" ? "settles money owed to you" : "pays money you owe"}</label>
             {settleList.map((v) => (
-              <label key={v.id} className="acct-row" style={{ padding: "6px 0" }}>
-                <input type="checkbox" checked={(settleMap[v.id] ?? 0) > 0}
-                  onChange={(e) => setSettle({ ...settleMap, [v.id]: e.target.checked ? Math.min(v.remaining, paise ?? v.remaining) : 0 })} />
-                <span style={{ flex: 1 }}>{v.party} · {v.comments || "expected"}</span><span className="num">{inr(settleMap[v.id] || v.remaining)} of {inr(v.remaining)}</span>
-              </label>))}
+              <div key={v.id} className="acct-row" style={{ padding: "6px 0" }}>
+                <span style={{ flex: 1, minWidth: 0 }}><Check checked={(settleMap[v.id] ?? 0) > 0}
+                  onChange={(on) => setSettle({ ...settleMap, [v.id]: on ? Math.min(v.remaining, paise ?? v.remaining) : 0 })}>{v.party} · {v.comments || "expected"}</Check></span>
+                <span className="num">{inr(settleMap[v.id] || v.remaining)} of {inr(v.remaining)}</span>
+              </div>))}
           </div>
         )}
         {type === "Outgoing" && !entry && (splitOpen ? (
           <div className="field"><label htmlFor="people">Expect money back from</label>
             <input id="people" placeholder="Names, separated by commas" value={people} onChange={(e) => setPeople(e.target.value)} />
-            <label className="muted" style={{ fontSize: 13, display: "block", marginTop: 6 }}><input type="checkbox" checked={includeMe} onChange={(e) => setIncludeMe(e.target.checked)} /> Split equally including me</label>
+            <div style={{ marginTop: 8 }}><Check checked={includeMe} onChange={setIncludeMe}>Split equally including me</Check></div>
             {shares.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{splitPeople.map((p, i) => `${p} ${inr((includeMe ? shares.slice(1) : shares)[i])}`).join(" · ")}</div>}
           </div>
         ) : <div className="rowline"><button type="button" className="pill" onClick={() => setSplitOpen(true)}>+ Split / expect money back</button></div>)}
@@ -411,8 +413,14 @@ export function EntryForm({ entry, preset, onClose, onSaved }: { entry?: Entry; 
         {entry && <div className="row-actions"><button type="button" className="danger" onClick={() => void del()}>Delete</button></div>}
         <div className="kbdline"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Tab</kbd> accept · <kbd>⌘</kbd><kbd>↵</kbd> save · <kbd>Esc</kbd> close</div>
       </div>
-    </Sheet>
   );
+  if (docked) return (
+    <div className="sheet dock" role="region" aria-label={title}>
+      <div className="sheet-head"><b>{title}</b><button type="button" className="iconbtn sm" aria-label="Close" onClick={onClose}><Icon n="x" /></button></div>
+      {body}
+    </div>
+  );
+  return <Sheet label={title} onClose={onClose}>{body}</Sheet>;
 }
 
 /** Accounts are a fixed list; when there are none yet, add the first one right here. */
@@ -435,10 +443,27 @@ function AddAccount({ needTwo, have, onAdded }: { needTwo: boolean; have: number
 }
 
 function MeansField({ means, setMeans, options, isNew }: { means: string; setMeans: (s: string) => void; options: string[]; isNew: boolean }) {
+  const [focus, setFocus] = useState(false);
+  const [active, setActive] = useState(0);
+  const q = norm(means);
+  // typing filters the list; when the box holds an existing value exactly, show every option to switch to
+  const exact = options.some((o) => norm(o) === q);
+  const list = focus ? options.filter((o) => !q || exact || norm(o).includes(q)).slice(0, 8) : [];
   return (
-    <div className="field"><label htmlFor="means">Means</label>
-      <input id="means" list="means-list" autoComplete="off" placeholder="Gpay, Debit card…" value={means} onChange={(e) => setMeans(e.target.value)} />
-      <datalist id="means-list">{options.map((o) => <option key={o} value={o} />)}</datalist>
+    <div className="field combo"><label htmlFor="means">Means</label>
+      <input id="means" autoComplete="off" role="combobox" aria-expanded={list.length > 0} aria-autocomplete="list" placeholder="Gpay, Debit card…" value={means}
+        onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
+        onChange={(e) => { setMeans(e.target.value); setActive(0); setFocus(true); }}
+        onKeyDown={(e) => {
+          if (!list.length) return;
+          if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+          else if (e.key === "Enter" || (e.key === "Tab" && q)) { e.preventDefault(); setMeans(list[active]); setFocus(false); }
+          else if (e.key === "Escape") { e.stopPropagation(); setFocus(false); }
+        }} />
+      {list.length > 0 && <div className="sel-list" role="listbox">{list.map((o, i) => (
+        <div key={o} role="option" aria-selected={i === active} className={`sel-opt ${i === active ? "on" : ""}`}
+          onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); setMeans(o); setFocus(false); }}><span>{o}</span></div>))}</div>}
       {isNew && <div className="muted" style={{ fontSize: 12 }}>New: will be added to your Means list</div>}
     </div>
   );

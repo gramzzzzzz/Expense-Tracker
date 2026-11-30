@@ -10,6 +10,7 @@ import { Avatar } from "../components/Avatar";
 import { TagPill } from "../components/EntryRow";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
+import { ask } from "../components/Dialog";
 import type { Preset } from "../components/EntryForm";
 
 type Filter = "open" | "in" | "out" | "settled";
@@ -122,7 +123,7 @@ export function ExpectedForm({ item, onClose }: { item?: Expected; onClose: () =
       {err && <div className="err-text" role="alert">{err}</div>}
       <button className="save" onClick={() => void submit()}>{item ? "Save" : "Add"}</button>
       {item && <div className="row-actions">
-        {!item.writtenOffAt ? <button onClick={async () => { const r = prompt("Write this off? Optional reason:") ; if (r !== null) { await save("expected", item.id, { writtenOffAt: new Date().toISOString(), writeOffReason: r }); onClose(); } }}>Write off</button>
+        {!item.writtenOffAt ? <button onClick={async () => { const r = await ask({ title: "Write this off?", body: "It stops counting as expected money. Add a reason if you like.", input: "", placeholder: "Reason (optional)", ok: "Write off", danger: true }); if (r !== null) { await save("expected", item.id, { writtenOffAt: new Date().toISOString(), writeOffReason: r }); onClose(); } }}>Write off</button>
           : <button onClick={async () => { await save("expected", item.id, { writtenOffAt: null }); onClose(); }}>Reopen</button>}
         <button className="danger" onClick={async () => { await remove("expected", item.id); onClose(); }}>Delete</button></div>}
     </Sheet>

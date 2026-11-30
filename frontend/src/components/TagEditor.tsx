@@ -6,6 +6,7 @@ import { COMMON } from "../logic/currency";
 import { parseAmount, paiseToInput } from "../logic/money";
 import { TAG_COLORS, TAG_EMOJI } from "../logic/tags";
 import { Sheet } from "./Sheet";
+import { Check, Select } from "./Select";
 
 export function TagEditor({ tag, onClose, onSaved }: { tag?: Tag; onClose: () => void; onSaved?: (id: string) => void }) {
   const accounts = useAccounts();
@@ -73,10 +74,10 @@ export function TagEditor({ tag, onClose, onSaved }: { tag?: Tag; onClose: () =>
         </div></div>
       <div className="field"><label>Defaults for new entries with this tag <span className="muted" style={{ fontWeight: 400 }}>· optional</span></label>
         <div className="two">
-          <select aria-label="Default currency" value={cur} onChange={(e) => setCur(e.target.value)} style={inp}><option value="">Currency: as usual</option>{COMMON.map((c) => <option key={c}>{c}</option>)}</select>
+          <Select label="Default currency" value={cur} onChange={setCur} options={[{ value: "", label: "Currency: as usual" }, ...COMMON.map((c) => ({ value: c, label: c }))]} />
           <input aria-label="Default means" placeholder="Means, e.g. Gpay" value={means} onChange={(e) => setMeans(e.target.value)} style={inp} />
-          <select aria-label="Default account" value={acct} onChange={(e) => setAcct(e.target.value)} style={inp}><option value="">Account: as usual</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          <select aria-label="Default category" value={cat} onChange={(e) => setCat(e.target.value)} style={inp}><option value="">Category: as usual</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}</select>
+          <Select label="Default account" value={acct} onChange={setAcct} options={[{ value: "", label: "Account: as usual" }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />
+          <Select label="Default category" value={cat} onChange={setCat} options={[{ value: "", label: "Category: as usual" }, ...cats.map((c) => ({ value: c.id, label: `${c.emoji ?? ""} ${c.name}`, text: c.name }))]} />
         </div>
         {cur && cur !== "INR" && <input aria-label="Fixed rate" placeholder={`Fixed rate: ₹ per 1 ${cur} (optional, e.g. forex counter rate)`} value={rate} onChange={(e) => setRate(e.target.value)} style={{ ...inp, marginTop: 8 }} />}
         <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Changing defaults never changes existing entries.</div>
@@ -85,8 +86,7 @@ export function TagEditor({ tag, onClose, onSaved }: { tag?: Tag; onClose: () =>
         <div className="field"><label htmlFor="tbudget">Budget (₹)</label><input id="tbudget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Optional" /></div>
         <div className="field"><label htmlFor="tdesc">Description</label><input id="tdesc" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></div>
       </div>
-      <label className="acct-row" style={{ padding: "10px 2px" }}><input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-        <span>📌 Pin: keep it at the top of Tags, in the sidebar and one tap away when adding an entry</span></label>
+      <div style={{ padding: "10px 2px" }}><Check checked={pinned} onChange={setPinned}>Pin: keep it at the top of Tags, in the sidebar and one tap away when adding an entry</Check></div>
       {err && <div className="err-text" role="alert">{err}</div>}
       <button className="save" onClick={() => void submit()}>{tag ? "Save tag" : "Create tag"}</button>
       {tag && <div className="row-actions">
