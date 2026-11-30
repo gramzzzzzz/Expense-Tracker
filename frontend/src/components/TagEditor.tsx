@@ -3,6 +3,7 @@ import type { Tag } from "../data/db";
 import { useAccounts, useCategories } from "../data/hooks";
 import { create, remove, save } from "../data/repo";
 import { CurrencyPicker } from "./CurrencyPicker";
+import { DatePicker } from "./DatePicker";
 import { parseAmount, paiseToInput } from "../logic/money";
 import { TAG_COLORS, TAG_EMOJI } from "../logic/tags";
 import { Sheet } from "./Sheet";
@@ -60,9 +61,9 @@ export function TagEditor({ tag, onClose, onSaved }: { tag?: Tag; onClose: () =>
       <div className="te-sec"><div className="te-lbl">Colour</div>
         <div className="te-swatches" role="radiogroup" aria-label="Colour">{TAG_COLORS.map((c) => (
           <button key={c} type="button" role="radio" aria-label={`Colour ${c}`} aria-checked={c === color} className={`te-color ${c === color ? "on" : ""}`} onClick={() => setColor(c)} style={{ background: c }} />))}</div></div>
-      <div className="two">
-        <div className="field"><label htmlFor="tstart">Starts</label><input id="tstart" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
-        <div className="field"><label htmlFor="tend">Ends</label><input id="tend" type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+      <div className="te-sec te-defs">
+        <div className="te-def"><span>Starts</span><DatePicker label="Starts" value={start} onChange={setStart} noneLabel="No start date" quick={false} /></div>
+        <div className="te-def"><span>Ends</span><DatePicker label="Ends" value={end} onChange={setEnd} noneLabel="No end date" quick={false} /></div>
       </div>
       <div className="te-sec"><div className="te-lbl">Add this tag to new entries</div>
         <div className="te-radios" role="radiogroup" aria-label="Apply to new entries">

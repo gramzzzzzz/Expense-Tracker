@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDesktop } from "../data/useDesktop";
 import { isoDate, pad, shiftMonth, thisMonth, today } from "../logic/dates";
+import { Calendar } from "./Calendar";
 import { Icon } from "./Icon";
 
 export interface Range { from: string; to: string } // ISO dates, inclusive
 
-const WEEK = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const monthTitle = (m: string) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const lastDay = (m: string) => `${m}-${pad(new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate())}`;
 export const rangeLabel = (r: Range) => {
   const f = (d: string, y: boolean) => new Date(d + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}) });
@@ -27,34 +26,6 @@ function presets(): [string, Range][] {
   ];
 }
 
-export function MonthGrid({ m, start, end, hover, onPick, onHover }: {
-  m: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void;
-}) {
-  const first = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1);
-  const lead = (first.getDay() + 6) % 7; // Monday first
-  const days = +lastDay(m).slice(8);
-  const t = today();
-  const tail = end ?? (start && hover ? hover : null);
-  const [lo, hi] = start && tail ? (tail < start ? [tail, start] : [start, tail]) : [start, start];
-  return (
-    <div className="drp-month">
-      <div className="drp-week" aria-hidden>{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
-      <div className="drp-days" role="grid" aria-label={monthTitle(m)}>
-        {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} />)}
-        {Array.from({ length: days }, (_, i) => {
-          const d = `${m}-${pad(i + 1)}`;
-          const edge = d === lo || d === hi;
-          const inside = lo && hi && d > lo && d < hi;
-          return (
-            <button key={d} type="button" role="gridcell" aria-selected={!!(edge || inside)} aria-label={new Date(d + "T00:00").toDateString()}
-              className={`drp-day ${edge ? "edge" : ""} ${d === lo ? "lo" : ""} ${d === hi ? "hi" : ""} ${inside ? "in" : ""} ${d === t ? "today" : ""}`}
-              onClick={() => onPick(d)} onMouseEnter={() => onHover(d)} onMouseLeave={() => onHover(null)}>{i + 1}</button>);
-        })}
-      </div>
-    </div>
-  );
-}
-
 /** A button that opens a calendar for picking a from–to date range, with quick presets. */
 export function DateRangePicker({ value, onChange, active }: { value: Range | null; onChange: (r: Range) => void; active: boolean }) {
   const desktop = useDesktop();
@@ -64,7 +35,6 @@ export function DateRangePicker({ value, onChange, active }: { value: Range | nu
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState((value?.to ?? today()).slice(0, 7));
   const wrap = useRef<HTMLDivElement>(null);
-  const shown = desktop ? [shiftMonth(view, -1), view] : [view];
   const pre = useMemo(presets, [open]);
 
   useEffect(() => {
@@ -102,12 +72,7 @@ export function DateRangePicker({ value, onChange, active }: { value: Range | nu
               {pre.map(([l, r]) => <button key={l} type="button" className={start === r.from && end === r.to ? "on" : ""} onClick={() => { setStart(r.from); setEnd(r.to); setView(r.to.slice(0, 7)); }}>{l}</button>)}
             </div>
             <div className="drp-cal">
-              <div className="drp-nav">
-                <button type="button" aria-label="Previous month" onClick={() => setView(shiftMonth(view, -1))}><Icon n="left" /></button>
-                <div className="drp-titles">{shown.map((m) => <b key={m}>{monthTitle(m)}</b>)}</div>
-                <button type="button" aria-label="Next month" className="flip" onClick={() => setView(shiftMonth(view, 1))}><Icon n="left" /></button>
-              </div>
-              <div className="drp-months">{shown.map((m) => <MonthGrid key={m} m={m} start={start} end={end} hover={hover} onPick={pick} onHover={setHover} />)}</div>
+              <Calendar view={view} setView={setView} count={desktop ? 2 : 1} start={start} end={end} hover={hover} onPick={pick} onHover={setHover} />
             </div>
           </div>
           <div className="drp-foot">

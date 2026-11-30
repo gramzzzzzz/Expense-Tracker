@@ -214,7 +214,7 @@ export function App({ updateReady, applyUpdate }: { updateReady: boolean; applyU
         {route.view === "tags" && <TagsPage onOpen={(id) => go("tag", id)} />}
         {route.view === "tag" && route.id && <TagPage id={route.id} onEdit={(entry) => setForm({ entry })} onBack={() => go("tags")} />}
         {route.view === "expected" && <ExpectedPage onSettle={(preset) => setForm({ preset })} />}
-        {route.view === "insights" && <InsightsPage />}
+        {route.view === "insights" && <InsightsPage onEdit={(entry) => setForm({ entry })} />}
         {route.view === "settings" && <SettingsPage onSync={() => setOverlay("sync")}
           onLogout={async () => { await logout().catch(() => {}); setGate("login"); }} />}
         </div>}

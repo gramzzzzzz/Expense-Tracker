@@ -66,6 +66,9 @@ async function run(b, w) {
     await p.getByRole('button', { name: /^Currency/ }).click(); await p.getByLabel('Search currencies').fill('dol'); await shot('form-currency');
     await p.getByRole('option', { name: /^USD/ }).click(); await p.getByLabel('Amount', { exact: true }).fill('12.5');
   });
+  await step('form: date picker', async () => { await p.getByRole('button', { name: /^Date:/ }).click(); await p.locator('.dp-pop').waitFor(); await shot('form-date');
+    await p.locator('.dp-pop').getByRole('button', { name: /^Choose year/ }).click(); await shot('form-date-years');
+    await p.locator('.dp-pop').getByRole('gridcell', { name: '2025', exact: true }).click(); await shot('form-date-months'); await p.keyboard.press('Escape'); });
   await step('form: suggestions', async () => { await p.locator('#party').fill('co'); await p.locator('#party-list').waitFor(); await shot('form-suggest'); await p.locator('#party').press('Enter'); });
   await step('form: means list', async () => { await p.locator('#means').fill(''); await p.locator('#means').click(); await p.locator('.field.combo .sel-list').waitFor(); await shot('form-means'); await p.locator('#means').press('Escape'); });
   await step('form: transfer', async () => { await p.getByRole('radio', { name: 'Transfer' }).click(); await p.locator('#from-l').waitFor(); await shot('form-transfer'); await p.getByRole('radio', { name: 'Spent' }).click(); });
@@ -93,7 +96,10 @@ async function run(b, w) {
   await step('insights', async () => { await go('#/insights', '.ins-chart'); await shot('insights'); await p.locator('.ins-col').nth(-2).click(); await shot('insights-month'); });
   await step('insights custom range', async () => { await p.getByRole('button', { name: /^Custom/ }).click(); await p.getByRole('dialog', { name: 'Choose a date range' }).waitFor();
     await p.locator('.drp-day').nth(3).click(); await p.locator('.drp-day').nth(9).hover(); await shot('insights-range-pick');
-    await p.locator('.drp-day').nth(9).click(); await p.getByRole('button', { name: 'Show this range' }).click(); await p.locator('.drp-btn.on').waitFor(); await shot('insights-range'); });
+    await p.getByRole('dialog', { name: 'Choose a date range' }).getByRole('button', { name: /^Choose month/ }).last().click(); await shot('insights-range-months');
+    await p.getByRole('dialog', { name: 'Choose a date range' }).getByRole('gridcell', { name: 'Nov', exact: true }).click();
+    await p.locator('.drp-day').nth(9).click(); await p.getByRole('button', { name: 'Show this range' }).click(); await p.locator('.drp-btn.on').waitFor(); await shot('insights-range');
+    await p.locator('button.ins-cat').first().click(); await p.locator('.sheet.drill').waitFor(); await p.waitForTimeout(150); await shot('insights-drill'); await close(); });
   await step('settings', async () => { await go('#/settings', '.sgroup'); await shot('settings'); });
   const settingsRow = async (s) => { await p.goto(B + '/#/settings'); await p.reload(); await p.locator('.sgroup').first().waitFor();
     await p.locator('.set-sec-h', { hasText: s }).first().click(); await p.waitForTimeout(150); };

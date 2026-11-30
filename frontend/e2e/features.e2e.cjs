@@ -24,6 +24,20 @@ const fakePicker = () => {
   };
 };
 
+
+// Pick a date in our calendar by jumping: year -> month -> day (no clicking month by month).
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+async function jumpTo(scope, iso) {
+  await scope.getByRole("button", { name: /^Choose year/ }).first().click();
+  await scope.getByRole("gridcell", { name: iso.slice(0, 4), exact: true }).click();
+  await scope.getByRole("gridcell", { name: MON[+iso.slice(5, 7) - 1], exact: true }).click();
+}
+async function pickDate(p, label, iso) {
+  await p.getByRole("button", { name: new RegExp("^" + label + ":") }).click();
+  const pop = p.locator(".dp-pop");
+  await jumpTo(pop, iso);
+  await pop.getByRole("gridcell", { name: new Date(iso + "T00:00").toDateString() }).click();
+}
 async function serverEntries(req) {
   const j = await (await req.post(`${BASE}/api/sync`, { headers: H, data: { deviceId: "probe" + Date.now(), cursor: 0, ops: [], schema: 1 } })).json();
   return j.changes.filter((c) => c.entity === "entry" && !c.data.deletedAt).map((c) => ({ id: c.id, ...c.data }));
@@ -77,8 +91,8 @@ async function saveForm(p) {
   const months = await p.locator(".months").innerText();
   check(/November 2026/.test(months), "tag shows the months its entries appear in");
   await p.getByRole("button", { name: "Edit", exact: true }).click();
-  await p.getByLabel("Starts").fill("2026-11-18");
-  await p.getByLabel("Ends").fill("2026-12-31");
+  await pickDate(p, "Starts", "2026-11-18");
+  await pickDate(p, "Ends", "2026-12-31");
   await p.getByRole("radio", { name: "Automatically between its dates" }).click();
   await p.getByLabel("Default means").fill("Gpay");
   await p.getByRole("button", { name: /^Default account/ }).click(); await p.getByRole("option", { name: "Alpha Bank" }).click();
@@ -230,9 +244,7 @@ async function saveForm(p) {
   await p.getByRole("button", { name: "Expect money" }).click();
   await p.getByLabel("Amount", { exact: true }).fill("122");
   await p.locator("#eparty").fill("Arjun");
-  await p.getByRole("button", { name: /^Expected date/ }).click();
-  for (let i = 0; i < 24 && !(await p.locator(".dp-pop .drp-titles", { hasText: "November 2026" }).count()); i++) await p.locator(".dp-pop").getByRole("button", { name: "Previous month" }).click();
-  await p.getByRole("gridcell", { name: "Fri Nov 20 2026" }).click();
+  await pickDate(p, "Expected date", "2026-11-20");
   await p.locator("#ecomm").fill("Train cancellation fee");
   await p.getByRole("button", { name: "Add", exact: true }).click();
   await shot(p, "f-expected");
@@ -252,10 +264,21 @@ async function saveForm(p) {
   check((await p.locator(".nitem").count()) === 0, "Clear all empties the panel");
   await p.keyboard.press("Escape");
 
+  // ---- entry date with our calendar (no native picker), years back via the jump ----
+  await openForm(p);
+  check(!(await p.locator('.sheet input[type="date"], .dock input[type="date"]').count()), "the entry form has no native date input");
+  await pickDate(p, "Date", "2024-02-14");
+  check(/14 Feb/.test(await p.getByRole("button", { name: /^Date:/ }).innerText()), "Pick date: jumped to 14 Feb 2024 in three taps");
+  await shot(p, "f-form-date");
+  await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
+
   // ---- currencies ----
   await p.goto(BASE + `/#/month/${today.slice(0, 7)}`);
   await openForm(p);
-  await p.getByRole("button", { name: /^Currency/ }).click(); await p.getByLabel("Search currencies").fill("dollar");
+  await p.getByRole("button", { name: /^Currency/ }).click();
+  { const fs = await p.getByLabel("Search currencies").evaluate((e) => parseFloat(getComputedStyle(e).fontSize)); const w = await p.locator(".cur-list").evaluate((e) => e.getBoundingClientRect().width);
+    check(fs <= 16 && w <= 320, `currency list is compact (search ${fs}px, list ${Math.round(w)}px wide)`); }
+  await p.getByLabel("Search currencies").fill("dollar");
   check(await p.getByRole("option", { name: /USD.*US Dollar/ }).isVisible(), "currency search finds USD by name");
   await p.getByRole("option", { name: /^USD/ }).click();
   await p.getByLabel("Amount", { exact: true }).fill("12.40");
@@ -350,13 +373,25 @@ async function saveForm(p) {
   if (await amt.count()) { await amt.hover(); check(/₹[\d,]+\.\d\d/.test(await p.locator(".amt-tip").innerText()), "hovering a rounded amount shows the exact amount"); }
   await shot(p, "f-insights");
   await p.getByRole("button", { name: /^Custom/ }).click();
-  await p.getByRole("button", { name: "Previous month" }).waitFor();
-  for (let i = 0; i < 24 && !(await p.locator(".drp-titles", { hasText: "November 2026" }).count()); i++) await p.getByRole("button", { name: "Previous month" }).click();
+  const drp = p.getByRole("dialog", { name: "Choose a date range" });
+  await jumpTo(drp, "2023-03");
+  check(await drp.getByRole("gridcell", { name: /Mar 01 2023/ }).isVisible(), "range picker jumps straight to March 2023 (year, then month)");
+  await jumpTo(drp, "2026-11");
   await p.getByRole("gridcell", { name: /Nov 01 2026/ }).click(); await p.getByRole("gridcell", { name: /Nov 30 2026/ }).click();
   await p.getByRole("button", { name: "Show this range" }).click();
   check(/1 Nov – 30 Nov 2026/.test(await p.locator(".drp-btn").innerText()), "custom date range picked with the calendar");
   check((await p.locator(".ins-col").count()) === 1, "custom range limits the chart to its months");
   await shot(p, "f-insights-range");
+  await p.locator("button.ins-cat").first().click();
+  const drill = p.locator(".sheet.drill");
+  await drill.locator(".tx").first().waitFor({ timeout: 4000 }).catch(() => {});
+  const dn = await drill.locator(".tx").count();
+  const sumTxt = await drill.locator(".drill-sum").innerText();
+  check(dn > 0 && new RegExp(`${dn} entr`).test(sumTxt), `tapping a category lists its entries for the range (${dn})`);
+  await shot(p, "f-insights-drill");
+  await drill.locator(".tx").first().click();
+  check(await p.getByRole("dialog", { name: "Edit entry" }).waitFor({ timeout: 4000 }).then(() => true, () => false), "an entry in the list opens for editing");
+  await p.keyboard.press("Escape");
   const x = await p.request.get(`${BASE}/api/export.xlsx`);
   check(x.ok() && /spreadsheetml/.test(x.headers()["content-type"]) && (await x.body()).length > 5000, "export downloads an .xlsx");
 

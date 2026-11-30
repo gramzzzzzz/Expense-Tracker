@@ -2,7 +2,12 @@ import { useMemo, useState } from "react";
 import { Amt } from "../components/Amt";
 import { DateRangePicker, rangeLabel, type Range } from "../components/DateRangePicker";
 import { useAllEntries, useCategories } from "../data/hooks";
-import type { Category } from "../data/db";
+import type { Category, Entry, Tag } from "../data/db";
+import { Sheet } from "../components/Sheet";
+import { EntryRow } from "../components/EntryRow";
+import { useAccountMap, useLinkMap, usePendingIds, useTags } from "../data/hooks";
+import { dayLabel } from "../logic/dates";
+import { inr } from "../logic/money";
 import { monthLong, monthShort, shiftMonth, thisMonth } from "../logic/dates";
 import { inrShort } from "../logic/money";
 import { live } from "../logic/totals";
@@ -18,7 +23,10 @@ function niceStep(max: number, lines = 4) {
   return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
 }
 
-export function InsightsPage() {
+interface Drill { id: string; label: string; emoji?: string; group: "expense" | "investment" | "income" }
+
+export function InsightsPage({ onEdit }: { onEdit: (e: Entry) => void }) {
+  const [drill, setDrill] = useState<Drill | null>(null);
   const entries = useAllEntries();
   const categories = useCategories();
   const cats = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -102,7 +110,7 @@ export function InsightsPage() {
   const scopeLabel = sel ? `${monthLong(sel)} ${sel.slice(0, 4)}` : pLabel;
   const nMonths = sel ? 1 : Math.max(1, elapsed.length);
 
-  const catTable = (list: ReturnType<typeof rows>, total: number, empty: string) => {
+  const catTable = (list: ReturnType<typeof rows>, total: number, empty: string, group: Drill["group"]) => {
     const active = list.filter((r) => r.v > 0);
     const zero = list.filter((r) => r.v === 0);
     const max = active[0]?.v ?? 1;
@@ -113,14 +121,14 @@ export function InsightsPage() {
         {active.map((r) => {
           const prevV = sel ? r.byM?.get(shiftMonth(sel, -1)) ?? 0 : 0;
           return (
-            <div className="ins-cat" role="row" key={r.id}>
+            <button type="button" className="ins-cat" role="row" key={r.id} aria-label={`Show ${r.label} entries`} onClick={() => setDrill({ id: r.id, label: r.label, emoji: r.emoji, group })}>
               <span className="ell" role="cell"><span className="ins-emo">{r.emoji ?? "•"}</span>{r.label}</span>
               <span className="track" aria-hidden><span style={{ width: `${(r.v / max) * 100}%`, background: r.color || "var(--accent)" }} /></span>
               <span role="cell" className="r"><Amt v={r.v} /></span>
               <span role="cell" className="r muted num">{total ? Math.round((r.v / total) * 100) : 0}%</span>
               {!sel ? <span role="cell" className="r muted"><Amt v={Math.round(r.v / nMonths)} /></span>
                 : <span role="cell" className={`r num ins-delta ${r.v > prevV ? "up" : "down"}`} title="Change from the month before">{prevV ? `${r.v >= prevV ? "+" : "−"}${Math.round(Math.abs(r.v - prevV) / prevV * 100)}%` : "new"}</span>}
-            </div>);
+            </button>);
         })}
       </div>}
       {zero.length > 0 && active.length > 0 && <div className="muted ins-zero">Nothing in {zero.map((z) => z.label).join(", ")}</div>}
@@ -180,14 +188,16 @@ export function InsightsPage() {
       </div>
 
       <div className="insights-grid">
+        {drill && <DrillSheet drill={drill} from={sel ? `${sel}-01` : range.from} to={sel ? `${sel}-31` : range.to} scope={scopeLabel}
+          onClose={() => setDrill(null)} onEdit={(e) => { setDrill(null); onEdit(e); }} />}
         <div className="card"><h3>Expenses by category <span className="muted ins-scope">· {scopeLabel}</span></h3>
-          {catTable(everydayRows, everydayRows.reduce((a, r) => a + r.v, 0), "No expenses in this period.")}</div>
+          {catTable(everydayRows, everydayRows.reduce((a, r) => a + r.v, 0), "No expenses in this period.", "expense")}</div>
         <div>
           <div className="card"><h3>Investments <span className="muted ins-scope">· {scopeLabel}</span></h3>
-            {catTable(investRows, investRows.reduce((a, r) => a + r.v, 0), "No investments in this period.")}
+            {catTable(investRows, investRows.reduce((a, r) => a + r.v, 0), "No investments in this period.", "investment")}
             <div className="muted ins-note">Categories set to “Investment” in Settings › Categories are shown here and not counted in expenses.</div></div>
           <div className="card"><h3>Received by category <span className="muted ins-scope">· {scopeLabel}</span></h3>
-            {catTable(incomeRows, incomeRows.reduce((a, r) => a + r.v, 0), "Nothing received in this period.")}</div>
+            {catTable(incomeRows, incomeRows.reduce((a, r) => a + r.v, 0), "Nothing received in this period.", "income")}</div>
         </div>
       </div>
     </>
@@ -199,4 +209,35 @@ function periodLabel(p: Period, months: string[]) {
   if (p === "12") return "last 12 months";
   if (p === "year") return `${months[0]?.slice(0, 4)} so far`;
   return months.length ? `since ${monthShort(months[0])} ${months[0].slice(0, 4)}` : "all time";
+}
+
+/** Every entry behind one category row in Insights: same dates (or the picked month), same kind, that category. */
+function DrillSheet({ drill, from, to, scope, onClose, onEdit }: { drill: Drill; from: string; to: string; scope: string; onClose: () => void; onEdit: (e: Entry) => void }) {
+  const entries = useAllEntries();
+  const categories = useCategories();
+  const cats = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const accts = useAccountMap();
+  const pending = usePendingIds();
+  const links = useLinkMap("entryTag");
+  const tags = useTags();
+  const list = useMemo(() => entries.filter((e) => live(e) && e.date >= from && e.date <= to
+    && e.type === (drill.group === "income" ? "Incoming" : "Outgoing")
+    && (drill.id === NONE ? !e.categoryId : e.categoryId === drill.id))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [entries, from, to, drill]);
+  const total = list.reduce((a, e) => a + e.amountPaise, 0);
+  const days = [...new Set(list.map((e) => e.date))];
+  const what = drill.group === "income" ? "Received" : drill.group === "investment" ? "Invested" : "Spent";
+  return (
+    <Sheet label={`${drill.label} entries`} onClose={onClose} className="drill">
+      <div className="drill-head"><span className="drill-ic">{drill.emoji ?? "•"}</span>
+        <div style={{ flex: 1, minWidth: 0 }}><b>{drill.label}</b><div className="muted ssub">{drill.group === "income" ? "Received" : drill.group === "investment" ? "Investments" : "Expenses"} · {scope}</div></div></div>
+      <div className="drill-sum"><div><span className="label">{what}</span><b className={`num ${drill.group === "income" ? "in-text" : ""}`}>{inr(total)}</b></div>
+        <div className="muted">{list.length} entr{list.length === 1 ? "y" : "ies"}{list.length ? ` · average ${inr(Math.round(total / list.length))}` : ""}</div></div>
+      {!list.length && <div className="empty">No entries.</div>}
+      {days.map((d) => (
+        <div key={d}><div className="day"><span>{dayLabel(d)} {d.slice(0, 4)}</span><span className="num">{inr(list.filter((e) => e.date === d).reduce((a, e) => a + e.amountPaise, 0))}</span></div>
+          <div className="list">{list.filter((e) => e.date === d).map((e) => <EntryRow key={e.id} e={e} cats={cats} accts={accts} pending={pending.has(e.id)}
+            tags={(links.get(e.id) ?? []).map((t) => tags.find((x) => x.id === t)).filter(Boolean) as Tag[]} onClick={() => onEdit(e)} />)}</div></div>))}
+    </Sheet>
+  );
 }

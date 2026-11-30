@@ -333,8 +333,8 @@ input, select, textarea { font-size: 16px; }
 select { border: 0; outline: 0; background: transparent; width: 100%; padding: 2px 0; appearance: none; color: inherit; font: inherit; font-size: 16px; }
 textarea { border: 0; outline: 0; width: 100%; background: transparent; resize: vertical; min-height: 60px; font: inherit; color: inherit; }
 .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
-.amount input { border: 0; outline: 0; background: transparent; font-size: 48px; font-weight: 650; letter-spacing: -.04em; width: 7ch; text-align: left; font-variant-numeric: tabular-nums; }
-.amount input::placeholder { color: var(--faint); }
+.amount > input { border: 0; outline: 0; background: transparent; font-size: 48px; font-weight: 650; letter-spacing: -.04em; width: 7ch; text-align: left; font-variant-numeric: tabular-nums; }
+.amount > input::placeholder { color: var(--faint); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 12px; z-index: 40; display: flex; gap: 12px; align-items: center; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 .toast button { color: inherit; font-weight: 700; text-decoration: underline; }
 .banner { margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--warn-weak); color: var(--text); font-size: 13.5px; display: flex; gap: 10px; align-items: center; }
@@ -421,7 +421,7 @@ select:not(.curbtn):focus { outline: 0; border-color: var(--accent); box-shadow:
   .desk { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; }
   .desk .panel { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow: auto; }
   .desk .sheet.dock { padding: 16px; }
-  .desk .sheet.dock .amount input { font-size: 40px; }
+  .desk .sheet.dock .amount > input { font-size: 40px; }
   .desk .summary { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
   .summary > div:first-child { min-width: 0; }
   .summary .split { margin: 2px 0 0; }
@@ -507,7 +507,7 @@ svg.i.tiny { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px;
   .mtitle { font-size: 18px; padding: 4px 2px; }
   .iconbtn { width: 34px; height: 34px; }
   .sheet { max-height: 92vh; padding-left: 14px; padding-right: 14px; }
-  .sheet .amount input { font-size: 42px; width: 6ch; }
+  .sheet .amount > input { font-size: 42px; width: 6ch; }
   .two { grid-template-columns: 1fr; gap: 0; }
   .xfer2 { grid-template-columns: 1fr; }
   .xfer2 .xarrow { display: none; }
@@ -825,4 +825,52 @@ span.split-x { color: var(--in); }
 .more-theme { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .split-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .split-quick .pill { display: inline-flex; align-items: center; gap: 4px; }
-@media (min-width: 960px) { .split-date .dp-pop { left: auto; right: 0; top: auto; bottom: calc(100% + 6px); } }
+
+/* Currency picker: fixed, compact proportions wherever it sits (it must not inherit the big amount font) */
+.cur-pick { font-size: 14px; font-weight: 400; letter-spacing: normal; }
+.cur-pick .cur-list { width: 300px; max-width: calc(100vw - 32px); min-width: 0; max-height: 320px; right: auto; }
+.amount .cur-pick .cur-list { left: 0; top: calc(100% + 6px); }
+.cur-search { height: 44px; padding: 0 12px; }
+.cur-search input { font-size: 15px !important; font-weight: 400; letter-spacing: normal; height: 100%; width: 100%; }
+.cur-items .sel-opt { padding: 8px 10px; font-size: 14px; min-height: 36px; }
+.cur-row { font-size: 14px; }
+.cur-code { width: 38px; font-weight: 600; }
+.cur-sym { width: 26px; font-size: 13px; }
+.cur-row .ell { font-size: 13.5px; }
+.te-def .cur-pick .cur-list { width: 100%; min-width: 260px; }
+
+/* Calendar month/year jump */
+.cal-title { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.cal-jump { display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px; border-radius: 8px; font-weight: 650; font-size: 14px; }
+.cal-jump:hover, .cal-jump.on { background: var(--surface-2); }
+.cal-jump svg.chev { width: 14px; height: 14px; }
+.cal-jump.on svg.chev { transform: rotate(180deg); }
+.cal-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 0; min-height: 228px; align-content: start; }
+.cal-pick button { height: 48px; border-radius: 10px; font-size: 14px; font-weight: 550; border: 1px solid var(--border); }
+.cal-pick button:hover { background: var(--surface-2); }
+.cal-pick button.now { color: var(--accent); }
+.cal-pick button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.drp .cal-pick { grid-template-columns: repeat(4, 1fr); }
+.cal-today { display: block; margin: 6px auto 0; font-size: 12.5px; color: var(--accent); font-weight: 600; padding: 4px 8px; border-radius: 8px; }
+.cal-today:hover { background: var(--accent-weak); }
+.dp-pill { display: inline-flex; align-items: center; gap: 2px; }
+.dp-pill svg.i.tiny { margin: 0 0 0 2px; }
+
+/* Insights: category rows open their entries */
+button.ins-cat { width: 100%; text-align: left; border-radius: 8px; padding: 6px 6px; margin: 0 -6px; width: calc(100% + 12px); font: inherit; }
+button.ins-cat:hover { background: var(--surface-2); }
+.drill-head { display: flex; align-items: center; gap: 12px; padding-right: 30px; }
+.drill-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; font-size: 20px; flex: none; }
+.drill-sum { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 14px 0 6px; font-size: 13px; }
+.drill-sum .label { display: block; font-size: 12.5px; color: var(--muted); }
+.drill-sum b { font-size: 26px; font-weight: 650; letter-spacing: -.02em; }
+@media (min-width: 960px) { .sheet.drill { width: 620px; max-width: 620px; } }
+/* Entry detail: breakdown and links wrap instead of being cut off */
+.det-lines { display: grid; }
+.det-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 6px 0; font-size: 14px; line-height: 1.4; }
+.det-line + .det-line { border-top: 1px solid var(--border); }
+.det-line > span:first-child { overflow-wrap: anywhere; white-space: normal; }
+.det-line .num { white-space: nowrap; }
+.detail .ssub { overflow-wrap: anywhere; }
+.dp-pop.float { position: fixed; z-index: 200; }
+@media (max-width: 959px) { .dp-pop { z-index: 200; } }

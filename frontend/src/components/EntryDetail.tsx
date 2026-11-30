@@ -39,13 +39,13 @@ export function EntryDetail({ id, tagsOf, onEdit, onClose }: { id: string; tagsO
         <span className="badge">{pending.has(e.id) ? "Not synced yet" : "Synced"}</span>
       </div>
       {(e.breakdown?.length ?? 0) > 0 && <><h3 style={{ marginTop: 16 }}>Breakdown</h3>
-        {e.breakdown!.map((b, i) => <div className="hbar" key={i}><span className="ell">{b.text}</span><span /><span className="num">{b.amountPaise != null ? inr(b.amountPaise) : ""}</span></div>)}</>}
+        <div className="det-lines">{e.breakdown!.map((b, i) => <div className="det-line" key={i}><span>{b.text || <span className="muted">(no description)</span>}</span><span className="num">{b.amountPaise != null ? inr(b.amountPaise) : ""}</span></div>)}</div></>}
       {e.comments && <><h3 style={{ marginTop: 14 }}>Comments</h3><p className="ssub" style={{ margin: 0 }}>{e.comments}</p></>}
       {fromThis.length > 0 && <><h3 style={{ marginTop: 14 }}>Expected back</h3>
         {fromThis.map((x) => <div className="hbar" key={x.id}><span className="ell">{x.party}</span>
           <div className="track"><span style={{ width: `${(x.settled / x.amountPaise) * 100}%`, background: "var(--in)" }} /></div><span className="num">{inr(x.remaining)}</span></div>)}</>}
       {settles.length > 0 && <><h3 style={{ marginTop: 14 }}>Settles</h3>
-        {settles.map(({ s, x }) => <div className="hbar" key={s.id}><span className="ell">{x!.party}</span><span className="muted ell">{x!.comments}</span><span className="num">{inr(s.amountPaise)}</span></div>)}</>}
+        <div className="det-lines">{settles.map(({ s, x }) => <div className="det-line" key={s.id}><span>{x!.party}{x!.comments ? <span className="muted"> · {x!.comments}</span> : null}</span><span className="num">{inr(s.amountPaise)}</span></div>)}</div></>}
       {e.createdAt && <div className="muted ssub" style={{ marginTop: 14 }}>Added {new Date(e.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>}
       <div className="row-actions"><button onClick={() => onEdit(e)}>Edit</button></div>
     </div>

@@ -18,6 +18,7 @@ import { Check } from "./Select";
 import { CurrencyPicker } from "./CurrencyPicker";
 import { emptySplit, SplitEditor, type SplitState } from "./SplitEditor";
 import { confirmDialog } from "./Dialog";
+import { DatePicker } from "./DatePicker";
 
 type T = Entry["type"];
 type F = "means" | "accountId" | "categoryId" | "currency";
@@ -395,10 +396,8 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
         <div className="rowline">
           <button type="button" className={`pill ${date === today() ? "on" : ""}`} onClick={() => setDate(today())}><Icon n="cal" /> Today</button>
           <button type="button" className={`pill ${date === yesterday() ? "on" : ""}`} onClick={() => setDate(yesterday())}>Yesterday</button>
-          <label className={`pill ${date !== today() && date !== yesterday() ? "on" : ""}`} style={{ position: "relative" }}>
-            {date !== today() && date !== yesterday() ? dayLabel(date) : "Pick date"}
-            <input type="date" aria-label="Date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ position: "absolute", inset: 0, opacity: 0 }} />
-          </label>
+          <DatePicker label="Date" value={date} onChange={(d) => d && setDate(d)} allowNone={false} quick={false}
+            pill={{ text: date !== today() && date !== yesterday() ? dayLabel(date) : "Pick date", on: date !== today() && date !== yesterday() }} />
         </div>
         <div className="rowline" style={{ flexWrap: "wrap" }} aria-label="Tags">
           {selTags.map((t) => (
