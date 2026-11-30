@@ -52,13 +52,20 @@ export function MonthPage({ month, desktop, selected, onEdit, onSelect, onAdd, o
         <button onClick={() => onTag(activeNow[0].id)}>Open</button></div>}
       <section className="summary" aria-label="Month summary">
         <div><div className="label">Spent in {monthLong(month)}{isFiltered(f) ? " · filtered" : ""}</div><div className="big num">{inr(t.spent)}</div>
-          {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} expenses · <Amt v={t.investments} className="" /> investments</div>}
-          {!isFiltered(f) && tagShare.map(({ tg, v }) => <div className="split num" key={tg.id}>of which {tg.emoji} {tg.name} {inr(v)}</div>)}</div>
+</div>
         <div className="row">
           <div className="stat in"><span className="label">Received</span><b><Amt v={t.received} /></b></div>
           <div className="stat"><span className="label">Net</span><b><Amt v={Math.abs(net)} prefix={net < 0 ? "−" : "+"} /></b></div>
           <div className="stat"><span className="label">Transfers</span><b className="muted"><Amt v={t.transfers} /></b></div>
         </div>
+        {(t.investments > 0 || (!isFiltered(f) && tagShare.length > 0)) && <div className="sum-chips" aria-label="Spent, split">
+          {t.investments > 0 && <>
+            <span className="sum-chip"><span className="muted">Expenses</span><Amt v={t.spent - t.investments} className="num" short={!desktop} /></span>
+            <span className="sum-chip inv"><span className="muted">Investments</span><Amt v={t.investments} className="num" short={!desktop} /></span></>}
+          {!isFiltered(f) && tagShare.map(({ tg, v }) => (
+            <button key={tg.id} className="sum-chip tag" style={{ ["--c" as string]: tg.color ?? "#64748b" }} onClick={() => onTag(tg.id)} title={`Open ${tg.name}`}>
+              <span className="muted">of which</span><span className="ell">{tg.emoji} {tg.name}</span><Amt v={v} className="num" short={!desktop} /></button>))}
+        </div>}
         {catBars.length > 0 && <div className="barwrap">
           <div className="bar">{catBars.map(([k, v]) => <span key={k ?? "none"} style={{ flex: v, background: color(k) }} title={name(k)} />)}</div>
           <div className="legend">{catBars.slice(0, desktop ? 6 : 4).map(([k, v]) => <span key={k ?? "none"}><i style={{ background: color(k) }} />{name(k)} <b><Amt v={v} /></b></span>)}</div>

@@ -243,7 +243,6 @@ svg.i.chev { width: 16px; height: 16px; color: var(--faint); }
 :root[data-theme="dark"] .tagpill { background: color-mix(in srgb, var(--c) 30%, transparent); color: color-mix(in srgb, var(--c) 40%, white); }
 .catdot { font-size: 12px; }
 .ell { overflow: hidden; text-overflow: ellipsis; }
-.summary .split { font-size: 13px; color: var(--muted); margin: -8px 0 12px; }
 .barwrap { margin-top: 14px; }
 .barwrap .bar { margin: 0 0 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
@@ -424,7 +423,6 @@ select:not(.curbtn):focus { outline: 0; border-color: var(--accent); box-shadow:
   .desk .sheet.dock .amount > input { font-size: 40px; }
   .desk .summary { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
   .summary > div:first-child { min-width: 0; }
-  .summary .split { margin: 2px 0 0; }
   table.grid tbody tr { cursor: pointer; }
   table.grid td { vertical-align: top; }
   table.grid td:nth-child(2) .tagpill { margin-left: 4px; }
@@ -874,3 +872,23 @@ button.ins-cat:hover { background: var(--surface-2); }
 .detail .ssub { overflow-wrap: anywhere; }
 .dp-pop.float { position: fixed; z-index: 200; }
 @media (max-width: 959px) { .dp-pop { z-index: 200; } }
+
+/* Month summary: expenses / investments / tag shares as one-line chips on their own full-width row,
+   so the big total and the stat cards always stay aligned however many there are. */
+.sum-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.sum-chip { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; max-width: 100%; min-width: 0; padding: 5px 10px; border-radius: 999px;
+  background: var(--surface-2); font-size: 12.5px; line-height: 1.3; }
+.sum-chip .num { font-weight: 650; color: var(--text); }
+.sum-chip.inv .num { color: var(--warn); }
+.sum-chip.tag { border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+.sum-chip.tag .ell { overflow: hidden; text-overflow: ellipsis; max-width: 16ch; }
+.sum-chip.tag:hover { background: color-mix(in srgb, var(--c) 18%, var(--surface)); }
+@media (min-width: 960px) { .sum-chips { margin: 0; } }
+/* The total's column sizes to the total itself, so a long amount never runs under the stat cards */
+@media (min-width: 960px) {
+  .summary, .desk .summary { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); column-gap: 14px; }
+  .summary .big { white-space: nowrap; }
+  .summary > div:first-child { padding-right: 6px; }
+}
+@media (min-width: 960px) and (max-width: 1180px) { .summary .big { font-size: 28px; } }
+.summary .big { white-space: nowrap; }

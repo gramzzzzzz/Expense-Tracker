@@ -192,8 +192,13 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
   useEffect(() => {
     if (splitLoaded || !entry || srcLoaded === undefined || fromThis.length < srcLoaded) return;
     setSplitLoaded(true);
-    if (fromThis.length) setSplit({ mode: "exact", includeMe: true, date: fromThis[0].expectedDate ?? "",
-      people: fromThis.map((x) => ({ id: x.id, name: x.party, amount: paiseToInput(x.amountPaise) })) });
+    if (fromThis.length) {
+      const people = fromThis.map((x) => ({ id: x.id, name: x.party, amount: paiseToInput(x.amountPaise) }));
+      // Reopen an equal split as equal (with or without me), so removing or adding someone re-splits it; otherwise show the amounts.
+      const same = (inc: boolean) => { const r = computeSplit(entry.amountPaise, people, "equal", inc); return !r.error && r.shares.every((v, i) => v === fromThis[i].amountPaise); };
+      const mode = same(true) ? "equal" : same(false) ? "equal" : "exact";
+      setSplit({ mode, includeMe: mode === "exact" || same(true), date: fromThis[0].expectedDate ?? "", people });
+    }
   }, [fromThis, entry, splitLoaded, srcLoaded]);
   const splitR = split ? computeSplit(paise, split.people, split.mode, split.includeMe) : null;
 

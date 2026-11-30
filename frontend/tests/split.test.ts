@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAllocation, computeSplit } from "../src/logic/split";
+import { checkAllocation, computeSplit, isMe } from "../src/logic/split";
 
 const P = (...names: string[]) => names.map((name) => ({ name, amount: "" }));
 describe("computeSplit", () => {
@@ -25,6 +25,13 @@ describe("computeSplit", () => {
     expect(computeSplit(10000, P("Meera", " meera "), "equal", true).error).toMatch(/twice/);
     expect(computeSplit(null, P("A"), "equal", true).error).toMatch(/amount first/);
     expect(computeSplit(10000, [], "equal", true).error).toMatch(/at least one/);
+  });
+});
+describe("me is never a person in the split", () => {
+  it("rejects me/you/myself as names", () => {
+    for (const n of ["Me", "me ", "You", "myself", "I"]) expect(computeSplit(1000, [{ name: n, amount: "" }], "equal", true).error).toMatch(/Include me/);
+    expect(isMe("Meera")).toBe(false);
+    expect(isMe("Iyer")).toBe(false);
   });
 });
 describe("checkAllocation", () => {

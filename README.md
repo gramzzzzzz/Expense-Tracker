@@ -119,6 +119,7 @@ cd backend && PYTHONPATH=. ../.venv/bin/python -m pytest -q          # sync merg
 cd frontend && npm ci && npx vitest run && npm run build              # unit tests + build
 ET_DATA_DIR=/tmp/et ET_STATIC_DIR=$PWD/frontend/dist PYTHONPATH=backend .venv/bin/uvicorn app.main:app --port 8001
 node frontend/e2e/offline.e2e.cjs     # needs a fresh data dir; PLAYWRIGHT=<path to playwright> BASE=...
+node frontend/e2e/expected.e2e.cjs    # fresh data dir: splits and expected money end to end, checked against the server
 ```
 
 `npm run dev` proxies `/api` to port 8001.
@@ -146,7 +147,7 @@ Desktop: months and All entries show a table with a side panel (entry details, o
 Not built: typing entries directly into a table row; the docked form is used instead (key N).
 
 Tests use made-up data only. `pytest` (30, including the import script and export on a generated sample sheet:
-`backend/tests/sample_sheet.py`), `vitest` (25), end-to-end `frontend/e2e/{offline,features}.e2e.cjs`, and `ui-audit.e2e.cjs` (every page and dialog at 360 / 390 / 1440 px: no sideways scrolling, nothing past the right edge, no native browser controls or dialogs; screenshots in /tmp/audit) (`features`
+`backend/tests/sample_sheet.py`), `vitest` (31), end-to-end `frontend/e2e/{offline,features,expected}.e2e.cjs` (`expected` walks splits, paybacks, edits, deletes, write-offs, offline and the export, and checks the month summary layout at 360 / 390 / 1440 px), and `ui-audit.e2e.cjs` (every page and dialog at 360 / 390 / 1440 px: no sideways scrolling, nothing past the right edge, no native browser controls or dialogs; screenshots in /tmp/audit) (`features`
 needs full Chromium: Playwright's headless shell crashes on File System Access writes).
 
 ## Implementation notes that refine the design doc

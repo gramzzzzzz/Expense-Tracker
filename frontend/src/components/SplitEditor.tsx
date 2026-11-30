@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useAllEntries, useExpected } from "../data/hooks";
 import { norm } from "../logic/autocomplete";
 import { inr } from "../logic/money";
-import { computeSplit, type SplitMode, type SplitPerson } from "../logic/split";
+import { computeSplit, isMe, type SplitMode, type SplitPerson } from "../logic/split";
 import { Avatar } from "./Avatar";
 import { DatePicker } from "./DatePicker";
 import { Icon } from "./Icon";
@@ -26,6 +26,7 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
   const [active, setActive] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const r = computeSplit(total, value.people, value.mode, value.includeMe);
   const set = (p: Partial<SplitState>) => onChange({ ...value, ...p });
@@ -33,7 +34,7 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
   // People: anyone in past splits / expected money (shown as quick chips). Entry parties (shops too) only match while typing.
   const people = useMemo(() => {
     const c = new Map<string, { name: string; n: number }>();
-    for (const e of expected) { const k = norm(e.party); if (!k) continue; const x = c.get(k) ?? { name: e.party, n: 0 }; x.n++; c.set(k, x); }
+    for (const e of expected) { const k = norm(e.party); if (!k || isMe(e.party)) continue; const x = c.get(k) ?? { name: e.party, n: 0 }; x.n++; c.set(k, x); }
     return [...c.values()].sort((a, b) => b.n - a.n).map((x) => x.name);
   }, [expected]);
   const known = useMemo(() => {
@@ -41,7 +42,7 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
     const add = (name: string, w: number) => {
       for (const part of name.split(/,| and | & /)) {
         const t = part.trim(); const k = norm(t);
-        if (!k || k.length < 2) continue;
+        if (!k || k.length < 2 || isMe(t)) continue;
         const c = count.get(k) ?? { name: t, n: 0 }; c.n += w; count.set(k, c);
       }
     };
@@ -55,7 +56,9 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
 
   const addPerson = (name: string) => {
     const n = name.trim().replace(/,$/, "").trim();
-    if (!n || inSplit.has(norm(n))) { setQ(""); return; }
+    if (!n || inSplit.has(norm(n))) { setQ(""); setNote(n ? `${n} is already in the split.` : null); return; }
+    if (isMe(n)) { setQ(""); setNote("You're already part of the split. Use “Include me” instead of adding yourself."); return; }
+    setNote(null);
     set({ people: [...value.people, { name: n, amount: "" }] });
     setQ(""); setActive(0);
     input.current?.focus();
@@ -140,6 +143,7 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
         <div className="split-date"><span className="muted">Expect it back by</span>
           <DatePicker label="Expected back by" value={value.date} onChange={(d) => set({ date: d })} /></div>
       </>}
+      {note && <div className="err-text" role="status">{note}</div>}
       {r.error && n > 0 && <div className="err-text">{r.error}</div>}
     </div>
   );

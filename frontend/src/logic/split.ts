@@ -10,6 +10,9 @@ export interface SplitResult { shares: number[]; mine: number; error: string | n
  * Equal: everyone (and me, if included) pays the same; any leftover paise stay with me, or with the first people when I'm not included.
  * Exact: each person's typed amount; whatever is left is my share.
  */
+/** Names that mean the person paying. They are never added as someone who owes money; "Include me" covers them. */
+export const isMe = (name: string) => /^(me|myself|self|you|i|mine|my share)$/i.test(name.trim());
+
 export function computeSplit(total: number | null, people: SplitPerson[], mode: SplitMode, includeMe: boolean): SplitResult {
   const n = people.length;
   if (!n) return { shares: [], mine: total ?? 0, error: "Add at least one person." };
@@ -18,6 +21,7 @@ export function computeSplit(total: number | null, people: SplitPerson[], mode: 
   for (const p of people) {
     const k = norm(p.name);
     if (!k) return { shares: [], mine: 0, error: "Every person needs a name." };
+    if (isMe(p.name)) return { shares: [], mine: 0, error: "You're already part of the split. Use “Include me” instead of adding yourself." };
     if (seen.has(k)) return { shares: [], mine: 0, error: `${p.name} is in the split twice.` };
     seen.add(k);
   }

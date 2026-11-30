@@ -6,8 +6,9 @@ import { inr, inrShort } from "../logic/money";
  * A rounded amount (₹16.6k) that reveals the exact amount (₹16,598.50).
  * Desktop: shows while hovering. Touch: a tap shows a small tooltip that fades after ~2 s.
  */
-export function Amt({ v, prefix = "", className = "num" }: { v: number; prefix?: string; className?: string }) {
-  const short = inrShort(v), full = inr(v);
+/** `short={false}` shows the exact amount (no tooltip needed). */
+export function Amt({ v, prefix = "", className = "num", short: useShort = true }: { v: number; prefix?: string; className?: string; short?: boolean }) {
+  const short = useShort ? inrShort(v) : inr(v), full = inr(v);
   const ref = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState<{ x: number; y: number; hover: boolean; k: number } | null>(null);
   const timer = useRef<number>(0);
