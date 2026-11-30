@@ -84,11 +84,11 @@ function Categories() {
     <div className="list">
       {cats.map((c) => (
         <div className="acct-row" key={c.id}>
-          <span style={{ width: 22, textAlign: "center", flex: "none" }}>{c.emoji}</span><span style={{ flex: 1 }}>{c.name}<div className="muted ssub">{c.kind === "income" ? "Income" : c.countsAs === "investment" ? "Spending · counts as investment" : "Spending"}</div></span>
+          <span style={{ width: 22, textAlign: "center", flex: "none" }}>{c.emoji}</span><span style={{ flex: 1 }}>{c.name}<div className="muted ssub">{c.kind === "income" ? "Income" : c.countsAs === "investment" ? "Spending · investment, not counted in expenses" : "Spending · expense"}</div></span>
 <span className="acts">
           <button className="link" onClick={async () => { const n = (await ask({ title: "Rename category", input: c.name, ok: "Rename" }))?.trim(); if (n) await save("category", c.id, { name: n }); }}>Rename</button>
           <button className="link" onClick={async () => { const e = (await ask({ title: "Emoji for " + c.name, input: c.emoji ?? "", ok: "Save" }))?.trim(); if (e !== undefined && e !== null) await save("category", c.id, { emoji: e }); }}>Emoji</button>
-          {c.kind === "spend" && <button className="link" onClick={() => void save("category", c.id, { countsAs: c.countsAs === "investment" ? "everyday" : "investment" })}>{c.countsAs === "investment" ? "Everyday" : "Investment"}</button>}
+          {c.kind === "spend" && <button className="link" onClick={() => void save("category", c.id, { countsAs: c.countsAs === "investment" ? "everyday" : "investment" })}>{c.countsAs === "investment" ? "Count as expense" : "Count as investment"}</button>}
           <button className="link" onClick={() => void save("category", c.id, { archived: true })}>Archive</button></span>
         </div>))}
       <div className="inline-add"><input aria-label="New category" placeholder="Add a category" value={name} onChange={(e) => setName(e.target.value)} style={inp} />

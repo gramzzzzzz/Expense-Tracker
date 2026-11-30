@@ -8,7 +8,7 @@ const PW = "correct horse battery";
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) failures++; };
 const shot = async (p, n) => SHOTS && p.screenshot({ path: `${SHOTS}/${n}.png` });
-const today = new Date().toISOString().slice(0, 10);
+const _d = new Date(); const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`; // local date, like the app
 const H = { "X-Requested-With": "expense-tracker" };
 
 // Headless browsers can't click through a save dialog: hand the app a file in the origin-private file system.
@@ -269,6 +269,14 @@ async function saveForm(p) {
   const amt = p.locator(".amtx").first();
   if (await amt.count()) { await amt.hover(); check(/₹[\d,]+\.\d\d/.test(await p.locator(".amt-tip").innerText()), "hovering a rounded amount shows the exact amount"); }
   await shot(p, "f-insights");
+  await p.getByRole("button", { name: /^Custom/ }).click();
+  await p.getByRole("button", { name: "Previous month" }).waitFor();
+  for (let i = 0; i < 24 && !(await p.locator(".drp-titles", { hasText: "November 2026" }).count()); i++) await p.getByRole("button", { name: "Previous month" }).click();
+  await p.getByRole("gridcell", { name: /Nov 01 2026/ }).click(); await p.getByRole("gridcell", { name: /Nov 30 2026/ }).click();
+  await p.getByRole("button", { name: "Show this range" }).click();
+  check(/1 Nov – 30 Nov 2026/.test(await p.locator(".drp-btn").innerText()), "custom date range picked with the calendar");
+  check((await p.locator(".ins-col").count()) === 1, "custom range limits the chart to its months");
+  await shot(p, "f-insights-range");
   const x = await p.request.get(`${BASE}/api/export.xlsx`);
   check(x.ok() && /spreadsheetml/.test(x.headers()["content-type"]) && (await x.body()).length > 5000, "export downloads an .xlsx");
 

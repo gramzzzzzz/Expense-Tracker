@@ -647,3 +647,57 @@ svg.i.tiny { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px;
   .ins-cat.head span:nth-child(2) { display: none; }
   .ins-chart { grid-template-columns: 44px 1fr; height: 200px; }
 }
+
+/* Tag page action buttons: icon and text on one line */
+.row-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.row-actions button svg.i { width: 16px; height: 16px; }
+/* Suggestion rows are clickable */
+.opt { cursor: pointer; }
+
+/* Date range picker */
+.ins-top { gap: 8px; flex-wrap: wrap; align-items: center; }
+.drp { position: relative; }
+.drp-btn { display: inline-flex; align-items: center; gap: 6px; height: 100%; min-height: 38px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.drp-btn svg.i { width: 16px; height: 16px; }
+.drp-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), var(--shadow); }
+.drp-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.18); width: 640px; padding: 14px; }
+.drp-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.drp-end { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; display: grid; }
+.drp-end small { font-size: 11px; color: var(--muted); }
+.drp-end b { font-size: 14px; font-weight: 600; }
+.drp-end.wait { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.drp-body { display: grid; grid-template-columns: 130px 1fr; gap: 14px; padding-top: 12px; }
+.drp-presets { display: grid; gap: 2px; align-content: start; }
+.drp-presets button { text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+.drp-presets button:hover { background: var(--surface-2); }
+.drp-presets button.on { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+.drp-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.drp-nav > button { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.drp-nav > button:hover { background: var(--surface-2); }
+.drp-nav > button svg.i { width: 18px; height: 18px; }
+.drp-nav .flip svg { transform: scaleX(-1); }
+.drp-titles { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; text-align: center; font-size: 14px; }
+.drp-months { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 16px; }
+.drp-week, .drp-days { display: grid; grid-template-columns: repeat(7, 1fr); }
+.drp-week span { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; }
+.drp-day { height: 34px; font-size: 13px; font-variant-numeric: tabular-nums; position: relative; }
+.drp-day:hover { background: var(--surface-2); border-radius: 8px; }
+.drp-day.today { font-weight: 700; color: var(--accent); }
+.drp-day.in { background: var(--accent-weak); border-radius: 0; }
+.drp-day.edge { background: var(--accent); color: #fff; border-radius: 8px; }
+.drp-day.lo:not(.hi) { border-radius: 8px 0 0 8px; }
+.drp-day.hi:not(.lo) { border-radius: 0 8px 8px 0; }
+.drp-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; margin-top: 8px; border-top: 1px solid var(--border); }
+.drp-foot button { padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; }
+.drp-foot .ghost { background: var(--surface-2); }
+.drp-foot .primary { background: var(--accent); color: #fff; }
+.drp-foot .primary:disabled { opacity: .45; cursor: default; }
+@media (max-width: 959px) {
+  .drp-pop { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: 18px 18px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+  .drp-body { grid-template-columns: 1fr; }
+  .drp-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .drp-presets button { white-space: nowrap; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; }
+  .drp-day { height: 40px; font-size: 14px; }
+  .drp .scrim { z-index: 39; }
+  .ins-period { max-width: none; }
+}

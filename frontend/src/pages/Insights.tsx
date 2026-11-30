@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { Amt } from "../components/Amt";
+import { DateRangePicker, rangeLabel, type Range } from "../components/DateRangePicker";
 import { useAllEntries, useCategories } from "../data/hooks";
 import type { Category } from "../data/db";
 import { monthLong, monthShort, shiftMonth, thisMonth } from "../logic/dates";
 import { inrShort } from "../logic/money";
 import { live } from "../logic/totals";
 
-type Period = "6" | "12" | "year" | "all";
+type Period = "6" | "12" | "year" | "all" | "custom";
 interface MonthSum { everyday: number; invest: number; received: number }
 const NONE = "__none";
 
@@ -24,26 +25,31 @@ export function InsightsPage() {
   const [period, setPeriod] = useState<Period>("12");
   const [picked, setPicked] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [custom, setCustom] = useState<Range | null>(null);
   const now = thisMonth();
 
+  // The period as an inclusive date range; months are the calendar months it touches.
+  const range = useMemo<Range>(() => {
+    const dates = entries.filter(live).map((e) => e.date).sort();
+    if (period === "custom" && custom) return custom;
+    const endOfNow = `${now}-31`;
+    if (period === "year") return { from: `${now.slice(0, 4)}-01-01`, to: endOfNow };
+    // Entries can be dated in the future (planned trips): "All time" runs to the latest one.
+    if (period === "all") return { from: dates[0] && dates[0] < `${now}-01` ? dates[0] : `${now}-01`, to: dates.at(-1) && dates.at(-1)! > endOfNow ? dates.at(-1)! : endOfNow };
+    const n = period === "6" ? 6 : 12;
+    return { from: `${shiftMonth(now, -(n - 1))}-01`, to: endOfNow };
+  }, [period, custom, entries, now]);
   const months = useMemo(() => {
-    let first: string;
-    if (period === "year") first = `${now.slice(0, 4)}-01`;
-    else if (period === "all") first = entries.filter(live).reduce((m, e) => (e.date.slice(0, 7) < m ? e.date.slice(0, 7) : m), now);
-    else first = shiftMonth(now, -(Number(period) - 1));
-    // Entries can be dated in the future (planned trips), so extend to the latest entry if it is in range.
-    const last = entries.filter(live).reduce((m, e) => (e.date.slice(0, 7) > m ? e.date.slice(0, 7) : m), now);
-    const end = period === "all" ? last : now;
     const out: string[] = [];
-    for (let m = first; m <= end && out.length < 240; m = shiftMonth(m, 1)) out.push(m);
+    for (let m = range.from.slice(0, 7); m <= range.to.slice(0, 7) && out.length < 240; m = shiftMonth(m, 1)) out.push(m);
     return out;
-  }, [period, entries, now]);
+  }, [range]);
 
   const data = useMemo(() => {
     const per = new Map<string, MonthSum>(months.map((m) => [m, { everyday: 0, invest: 0, received: 0 }]));
     const byCat = new Map<string, Map<string, number>>(); // category → month → paise
     for (const e of entries) {
-      if (!live(e) || (e.type !== "Outgoing" && e.type !== "Incoming")) continue;
+      if (!live(e) || (e.type !== "Outgoing" && e.type !== "Incoming") || e.date < range.from || e.date > range.to) continue;
       const m = e.date.slice(0, 7);
       const p = per.get(m);
       if (!p) continue;
@@ -56,7 +62,7 @@ export function InsightsPage() {
       byCat.set(key, mm);
     }
     return { per, byCat };
-  }, [entries, cats, months]);
+  }, [entries, cats, months, range]);
 
   const focus = hover ?? picked;
   const sel = picked && data.per.has(picked) ? picked : null;
@@ -83,7 +89,7 @@ export function InsightsPage() {
     if (kind === "spend" && countsAs !== "investment") {
       // Uncategorised outgoing entries
       const none = new Map<string, number>();
-      for (const e of entries) if (live(e) && e.type === "Outgoing" && !e.categoryId && data.per.has(e.date.slice(0, 7))) none.set(e.date.slice(0, 7), (none.get(e.date.slice(0, 7)) ?? 0) + e.amountPaise);
+      for (const e of entries) if (live(e) && e.type === "Outgoing" && !e.categoryId && e.date >= range.from && e.date <= range.to) none.set(e.date.slice(0, 7), (none.get(e.date.slice(0, 7)) ?? 0) + e.amountPaise);
       if (none.size) list.push({ id: NONE, label: "No category", emoji: "❔", color: "#94a3b8", v: sum(none), byM: none });
     }
     return list.sort((a, b) => b.v - a.v);
@@ -91,7 +97,9 @@ export function InsightsPage() {
   const everydayRows = rows("spend", "everyday");
   const investRows = rows("spend", "investment");
   const incomeRows = rows("income");
-  const scopeLabel = sel ? `${monthLong(sel)} ${sel.slice(0, 4)}` : periodLabel(period, months);
+  const pLabel = period === "custom" && custom ? rangeLabel(custom) : periodLabel(period, months);
+  const days = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1);
+  const scopeLabel = sel ? `${monthLong(sel)} ${sel.slice(0, 4)}` : pLabel;
   const nMonths = sel ? 1 : Math.max(1, elapsed.length);
 
   const catTable = (list: ReturnType<typeof rows>, total: number, empty: string) => {
@@ -127,25 +135,27 @@ export function InsightsPage() {
           {([["6", "6 months"], ["12", "12 months"], ["year", "This year"], ["all", "All time"]] as const).map(([v, l]) => (
             <button key={v} role="radio" aria-checked={period === v} className={period === v ? "on" : ""} onClick={() => { setPeriod(v); setPicked(null); }}>{l}</button>))}
         </div>
+        <DateRangePicker value={custom} active={period === "custom"} onChange={(r) => { setCustom(r); setPeriod("custom"); setPicked(null); }} />
       </div>
 
       <section className="ins-stats">
-        <div className="ins-stat"><span className="label">Everyday spending</span><b><Amt v={tot.everyday} /></b><small className="muted">{periodLabel(period, months)}</small></div>
-        <div className="ins-stat"><span className="label">Average per month</span><b><Amt v={Math.round(avg)} /></b><small className="muted">everyday, over {elapsed.length} month{elapsed.length === 1 ? "" : "s"}</small></div>
+        <div className="ins-stat"><span className="label">Expenses</span><b><Amt v={tot.everyday} /></b><small className="muted">{pLabel}</small></div>
+        <div className="ins-stat"><span className="label">Average per month</span><b><Amt v={Math.round(avg)} /></b><small className="muted">expenses, over {elapsed.length} month{elapsed.length === 1 ? "" : "s"}</small></div>
+        {period === "custom" && !months.includes(now) ? <div className="ins-stat"><span className="label">Average per day</span><b><Amt v={Math.round(tot.everyday / days)} /></b><small className="muted">expenses, over {days} day{days === 1 ? "" : "s"}</small></div> :
         <div className="ins-stat"><span className="label">This month so far</span><b><Amt v={cur} /></b>
-          <small className={cur > avg ? "ins-delta up" : "ins-delta down"}>{avg ? `${cur >= avg ? "+" : "−"}${Math.round(Math.abs(cur - avg) / avg * 100)}% vs average` : "—"}{prev ? <span className="muted"> · last month <Amt v={prev} className="" /></span> : null}</small></div>
-        <div className="ins-stat"><span className="label">Investments</span><b><Amt v={tot.invest} /></b><small className="muted">kept apart from everyday spending</small></div>
+          <small className={cur > avg ? "ins-delta up" : "ins-delta down"}>{avg ? `${cur >= avg ? "+" : "−"}${Math.round(Math.abs(cur - avg) / avg * 100)}% vs average` : "—"}{prev ? <span className="muted"> · last month <Amt v={prev} className="" /></span> : null}</small></div>}
+        <div className="ins-stat"><span className="label">Investments</span><b><Amt v={tot.invest} /></b><small className="muted">not counted in expenses</small></div>
         <div className="ins-stat"><span className="label">Received</span><b className="in"><Amt v={tot.received} /></b><small className="muted">{busiest && busiest[1].everyday > 0 ? <>Biggest month: {monthShort(busiest[0])} {busiest[0].slice(2, 4)}</> : " "}</small></div>
       </section>
 
       <div className="card">
         <div className="ins-chart-head">
           <h3>Month by month</h3>
-          <div className="legend"><span><i style={{ background: "var(--danger)" }} />Everyday</span><span><i style={{ background: "var(--warn)" }} />Investments</span><span><i style={{ background: "var(--in)" }} />Received</span></div>
+          <div className="legend"><span><i style={{ background: "var(--danger)" }} />Expenses</span><span><i style={{ background: "var(--warn)" }} />Investments</span><span><i style={{ background: "var(--in)" }} />Received</span></div>
         </div>
         <div className="ins-readout" aria-live="polite">
-          {fm && focus ? <><b>{monthLong(focus)} {focus.slice(0, 4)}</b><span>Everyday <Amt v={fm.everyday} className="num" /></span><span>Investments <Amt v={fm.invest} className="num" /></span><span>Received <Amt v={fm.received} className="num" /></span>{picked && !hover && <button className="link" onClick={() => setPicked(null)}>Show whole period</button>}</>
-            : <span className="muted">Tap or hover a month to see its numbers. Tap to filter the categories below to that month.</span>}
+          {fm && focus ? <><b>{monthLong(focus)} {focus.slice(0, 4)}</b><span>Expenses <Amt v={fm.everyday} className="num" /></span><span>Investments <Amt v={fm.invest} className="num" /></span><span>Received <Amt v={fm.received} className="num" /></span>{picked && !hover && <button className="link" onClick={() => setPicked(null)}>Show whole period</button>}</>
+            : <span className="muted">Tap or hover a month to see its numbers. Tap one to filter the categories below to that month.</span>}
         </div>
         <div className="ins-chart">
           <div className="ins-y" aria-hidden>{ticks.map((t) => <span key={t} style={{ bottom: pct(t) }}>{inrShort(t * 1)}</span>)}</div>
@@ -154,7 +164,7 @@ export function InsightsPage() {
               {ticks.map((t) => <i key={t} className="ins-grid" style={{ bottom: `calc(30px + (100% - 30px) * ${t / ceil})` }} />)}
               {months.map((m) => { const p = data.per.get(m)!; return (
                 <button key={m} className={`ins-col ${focus === m ? "on" : ""} ${m > now ? "future" : ""}`} aria-pressed={picked === m}
-                  aria-label={`${monthLong(m)} ${m.slice(0, 4)}: everyday ${inrShort(p.everyday)}, investments ${inrShort(p.invest)}, received ${inrShort(p.received)}`}
+                  aria-label={`${monthLong(m)} ${m.slice(0, 4)}: expenses ${inrShort(p.everyday)}, investments ${inrShort(p.invest)}, received ${inrShort(p.received)}`}
                   onPointerEnter={(e) => e.pointerType === "mouse" && setHover(m)} onPointerLeave={() => setHover(null)}
                   onClick={() => setPicked(picked === m ? null : m)}>
                   <span className="ins-bars">
@@ -170,12 +180,12 @@ export function InsightsPage() {
       </div>
 
       <div className="insights-grid">
-        <div className="card"><h3>Everyday spending by category <span className="muted ins-scope">· {scopeLabel}</span></h3>
-          {catTable(everydayRows, everydayRows.reduce((a, r) => a + r.v, 0), "No everyday spending in this period.")}</div>
+        <div className="card"><h3>Expenses by category <span className="muted ins-scope">· {scopeLabel}</span></h3>
+          {catTable(everydayRows, everydayRows.reduce((a, r) => a + r.v, 0), "No expenses in this period.")}</div>
         <div>
           <div className="card"><h3>Investments <span className="muted ins-scope">· {scopeLabel}</span></h3>
             {catTable(investRows, investRows.reduce((a, r) => a + r.v, 0), "No investments in this period.")}
-            <div className="muted ins-note">Categories set to “Investment” in Settings › Categories are shown here and left out of everyday spending.</div></div>
+            <div className="muted ins-note">Categories set to “Investment” in Settings › Categories are shown here and not counted in expenses.</div></div>
           <div className="card"><h3>Received by category <span className="muted ins-scope">· {scopeLabel}</span></h3>
             {catTable(incomeRows, incomeRows.reduce((a, r) => a + r.v, 0), "Nothing received in this period.")}</div>
         </div>

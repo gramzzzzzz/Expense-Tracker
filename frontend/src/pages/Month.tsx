@@ -52,7 +52,7 @@ export function MonthPage({ month, desktop, selected, onEdit, onSelect, onAdd, o
         <button onClick={() => onTag(activeNow[0].id)}>Open</button></div>}
       <section className="summary" aria-label="Month summary">
         <div><div className="label">Spent in {monthLong(month)}{isFiltered(f) ? " · filtered" : ""}</div><div className="big num">{inr(t.spent)}</div>
-          {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} everyday · <Amt v={t.investments} className="" /> investments</div>}
+          {t.investments > 0 && <div className="split num">{inr(t.spent - t.investments)} expenses · <Amt v={t.investments} className="" /> investments</div>}
           {!isFiltered(f) && tagShare.map(({ tg, v }) => <div className="split num" key={tg.id}>of which {tg.emoji} {tg.name} {inr(v)}</div>)}</div>
         <div className="row">
           <div className="stat in"><span className="label">Received</span><b><Amt v={t.received} /></b></div>

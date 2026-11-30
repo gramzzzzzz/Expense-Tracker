@@ -92,6 +92,9 @@ async function run(b, w) {
   await step('expected', async () => { await go('#/expected', '.summary'); await shot('expected'); });
   await step('expect form', async () => { await p.getByRole('button', { name: 'Expect money' }).click(); await p.locator('#eparty').waitFor(); await shot('expect-form'); await close(); });
   await step('insights', async () => { await go('#/insights', '.ins-chart'); await shot('insights'); await p.locator('.ins-col').nth(-2).click(); await shot('insights-month'); });
+  await step('insights custom range', async () => { await p.getByRole('button', { name: /^Custom/ }).click(); await p.getByRole('dialog', { name: 'Choose a date range' }).waitFor();
+    await p.locator('.drp-day').nth(3).click(); await p.locator('.drp-day').nth(9).hover(); await shot('insights-range-pick');
+    await p.locator('.drp-day').nth(9).click(); await p.getByRole('button', { name: 'Show this range' }).click(); await p.locator('.drp-btn.on').waitFor(); await shot('insights-range'); });
   await step('settings', async () => { await go('#/settings', '.sgroup'); await shot('settings'); });
   const settingsRow = async (s) => { await p.goto(B + '/#/settings'); await p.reload(); await p.locator('.sgroup').first().waitFor();
     await p.locator('.sgroup .sline', { hasText: s }).first().click(); await p.waitForTimeout(150); };

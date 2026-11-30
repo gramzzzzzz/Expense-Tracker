@@ -140,7 +140,7 @@ All six milestones of the design doc are built:
 * **Expected money**: both directions, optional date, partial settlement, one payment settling several items,
   write-off.
 * **Notifications** (in the app only, no push), backup file of unsynced changes with chosen location + restore,
-  .xlsx export in the sheet's layout, insights (period switch, month chart with exact figures per month, every category with share and monthly average, investments kept separate), exact amount on hover/tap wherever amounts are rounded, settings for accounts / means / categories / notifications.
+  .xlsx export in the sheet's layout, insights (6 / 12 months, this year, all time or a custom date range from a calendar picker with quick ranges such as last month and financial year; month chart with exact figures per month, every category with share and monthly average, investments kept separate from expenses), exact amount on hover/tap wherever amounts are rounded, settings for accounts / means / categories / notifications.
 
 Desktop: months and All entries show a table with a side panel (entry details, or the entry form docked there).
 Not built: typing entries directly into a table row; the docked form is used instead (key N).
