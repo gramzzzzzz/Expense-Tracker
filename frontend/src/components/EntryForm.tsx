@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { db, type Entry, type Link, type Tag } from "../data/db";
 import { useAccounts, useAllEntries, useCategories, useExpected, useMeansList, useSettlements, useTags } from "../data/hooks";
 import { create, remove, save, setLinks } from "../data/repo";
-import { buildIndex, ghost, norm, suggest, type Suggestion } from "../logic/autocomplete";
+import { usePartyIndex } from "../data/partyIndex";
+import { buildIndex, ghost, norm, suggestParty, type Suggestion } from "../logic/autocomplete";
 import { digits, formatMoney, fromMinor, symbol, toMinor, toPaise } from "../logic/currency";
 import { dayLabel, today, yesterday } from "../logic/dates";
 import { proposeSettlement, view } from "../logic/expected";
@@ -132,13 +133,13 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
     return () => { stop = true; };
   }, [cur, date, selTags]);
 
-  const index = useMemo(() => buildIndex(all.filter((e) => e.type !== "Internal Transfer"), "party"), [all]);
+  const index = usePartyIndex();
   const meansIndex = useMemo(() => {
     const names = new Map<string, string>();
     [...meansList.map((m) => m.name), ...buildIndex(all, "means").map((s) => s.label)].forEach((n) => names.has(norm(n)) || names.set(norm(n), n));
     return [...names.values()];
   }, [all, meansList]);
-  const sugg = focusParty && !picked ? suggest(index, party, type) : [];
+  const sugg = focusParty && !picked ? suggestParty(index, party) : [];
   const ghostText = focusParty && !picked ? ghost(party, sugg[0]) : "";
   const catsForType = cats.filter((c) => c.kind === (type === "Incoming" ? "income" : "spend"));
   // every category, most used first (learned from entries in the app), the selected one at the front
@@ -370,8 +371,8 @@ export function EntryForm({ entry, preset, onClose, onSaved, docked = false }: {
                     onMouseDown={(e) => { e.preventDefault(); pick(s); }}>
                     <Avatar name={s.label} />
                     <div><div><Highlight text={s.label} q={party} /></div>
-                      <div className="meta">{s.uses}× · {s.ctx.means ?? "—"} · {accounts.find((a) => a.id === s.ctx.accountId)?.name ?? ""}</div></div>
-                    <div className="r num">{inr(s.last.amountPaise ?? 0)}<br />{dayLabel(s.last.date).replace(/^\w+ /, "")}</div>
+                      <div className="meta">{s.last ? <>{s.uses}× · {s.ctx.means ?? "—"} · {accounts.find((a) => a.id === s.ctx.accountId)?.name ?? ""}</> : "From Expected"}</div></div>
+                    <div className="r num">{s.last && <>{inr(s.last.amountPaise ?? 0)}<br />{dayLabel(s.last.date).replace(/^\w+ /, "")}</>}</div>
                   </div>
                 ))}
               </div>

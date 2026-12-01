@@ -121,6 +121,7 @@ ET_DATA_DIR=/tmp/et ET_STATIC_DIR=$PWD/frontend/dist PYTHONPATH=backend .venv/bi
 node frontend/e2e/offline.e2e.cjs     # needs a fresh data dir; PLAYWRIGHT=<path to playwright> BASE=...
 node frontend/e2e/expected.e2e.cjs    # fresh data dir: splits and expected money end to end, checked against the server
 node frontend/e2e/insights.e2e.cjs    # fresh data dir: Insights numbers vs the server data, drill-down, at 1440 and 390 px
+node frontend/e2e/names.e2e.cjs       # fresh data dir: picking a name that exists only in Expected in a new entry, at 390 and 1440 px
 ```
 
 `npm run dev` proxies `/api` to port 8001.
@@ -132,6 +133,7 @@ All six milestones of the design doc are built:
 * **Foundation**: auth, offline-first sync (outbox, per-field clocks, conflict log, refused changes kept for retry),
   PWA shell, nightly server backups (`data/backups`, 30 kept).
 * **Import**: one-time script `scripts/import_sheet.py` (see above).
+* **Names**: the To/From box, split people and the Expected form share one live name list (all entries and expected items in the app) and the same plain string matching, so typing the same text gives the same suggestions everywhere; "me"/"myself" are never suggested.
 * **Entry**: Spent / Received / Transfer, autocomplete with inline completion, autofill with Undo, strict accounts,
   means list, optional category (never on transfers), searchable currency picker (every ISO currency, by code or name) with on-demand rates (Frankfurter, cached per
   currency and date; "Rate needed" offline, filled in later), breakdown lines, tags, split with people (add people from past splits or by name; split equally with or without you, or type each amount; "expected back by" date; editable later; deleting the expense removes its unpaid items), settling expected money with part payments,

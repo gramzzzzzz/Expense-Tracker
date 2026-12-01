@@ -1,5 +1,6 @@
 // Ranking per design doc 4.4: match class, frecency, context boost. Pure and fast (in-memory).
-import type { Entry } from "../data/db";
+import type { Entry, Expected } from "../data/db";
+import { isMe } from "./split";
 
 export const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -7,7 +8,8 @@ export interface Suggestion {
   key: string;
   label: string;
   uses: number;
-  last: Entry;
+  /** Latest entry with this name; missing for names only seen in Expected. */
+  last?: Entry;
   frecency: number;
   ctx: { means?: string; accountId?: string; categoryId?: string | null; type?: Entry["type"] };
 }
@@ -52,9 +54,26 @@ export function buildIndex(entries: Entry[], field: "party" | "means", now = Dat
   });
 }
 
+/**
+ * The one name list behind every To/From box: new entry, split people and the Expected form.
+ * Plain string matching over every name in the app (entries and expected items), rebuilt live,
+ * so the same text gives the same suggestions everywhere. "Me"/"myself" are never suggested.
+ */
+export function buildPartyIndex(entries: Entry[], expected: Expected[], now = Date.now()): Suggestion[] {
+  const fromExpected = expected.filter((e) => !e.deletedAt && e.party).map((e) => ({ ...e, date: (e.createdAt ?? e.expectedDate ?? "").slice(0, 10) || "2000-01-01", type: "Outgoing" }) as unknown as Entry);
+  const idx = buildIndex([...entries.filter((e) => e.type !== "Internal Transfer"), ...fromExpected], "party", now).filter((s) => !isMe(s.label));
+  // last-entry details and autofill context come from real entries only
+  const real = new Map(buildIndex(entries.filter((e) => e.type !== "Internal Transfer"), "party", now).map((s) => [s.key, s]));
+  return idx.map((s) => { const r = real.get(s.key); return { ...s, uses: r?.uses ?? 0, last: r?.last, ctx: r?.ctx ?? {} }; });
+}
+
+/** The one call every To/From box uses, so the same text gives the same list. */
+export const suggestParty = (index: Suggestion[], q: string) => suggest(index, q);
+
 export function matchClass(q: string, label: string): number {
   const nq = norm(q), nl = norm(label);
   if (!nq) return 1;
+  if (nl === nq) return 5;
   if (nl.startsWith(nq)) return 4;
   if (nl.split(" ").some((w) => w.startsWith(nq))) return 3;
   if (nl.includes(nq)) return 2;

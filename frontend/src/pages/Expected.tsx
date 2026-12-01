@@ -3,7 +3,8 @@ import { Amt } from "../components/Amt";
 import type { Expected, Tag } from "../data/db";
 import { useAllEntries, useExpected, useLinkMap, useSettlements, useTags } from "../data/hooks";
 import { create, remove, save, setLinks } from "../data/repo";
-import { buildIndex, suggest } from "../logic/autocomplete";
+import { suggestParty } from "../logic/autocomplete";
+import { usePartyIndex } from "../data/partyIndex";
 import { dayLabel, isoDate, today } from "../logic/dates";
 import { isOpen, view, type ExpView } from "../logic/expected";
 import { inr, paiseToInput, parseAmount } from "../logic/money";
@@ -101,7 +102,6 @@ export function ExpectedPage({ onSettle }: { onSettle: (p: Preset) => void }) {
 }
 
 export function ExpectedForm({ item, onClose }: { item?: Expected; onClose: () => void }) {
-  const entries = useAllEntries();
   const tags = useTags(false);
   const links = useLinkMap("expectedTag");
   const [dir, setDir] = useState<"in" | "out">(item?.direction ?? "in");
@@ -112,8 +112,8 @@ export function ExpectedForm({ item, onClose }: { item?: Expected; onClose: () =
   const [tagIds, setTagIds] = useState<string[]>(item ? links.get(item.id) ?? [] : []);
   const [err, setErr] = useState<string | null>(null);
   const [focus, setFocus] = useState(false);
-  const idx = useMemo(() => buildIndex(entries, "party"), [entries]);
-  const sugg = focus ? suggest(idx, party).slice(0, 4) : [];
+  const idx = usePartyIndex();
+  const sugg = focus ? suggestParty(idx, party) : [];
   const plus = (days: number) => isoDate(new Date(Date.now() + days * 864e5));
   const eom = () => { const d = new Date(); return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
   async function submit() {

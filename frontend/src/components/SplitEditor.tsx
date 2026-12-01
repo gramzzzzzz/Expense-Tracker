@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
-import { useAllEntries, useExpected } from "../data/hooks";
-import { norm } from "../logic/autocomplete";
+import { useRef, useState } from "react";
+import { norm, suggestParty } from "../logic/autocomplete";
+import { usePartyIndex } from "../data/partyIndex";
 import { inr } from "../logic/money";
 import { computeSplit, isMe, type SplitMode, type SplitPerson } from "../logic/split";
 import { Avatar } from "./Avatar";
@@ -21,38 +21,20 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
   total: number | null; value: SplitState; onChange: (s: SplitState) => void; onRemove: () => void;
   locked: Map<string, number>; payer: string;
 }) {
-  const entries = useAllEntries();
-  const expected = useExpected();
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
   const [active, setActive] = useState(0);
+  const [moved, setMoved] = useState(false); // Enter adds the typed name unless you arrowed to a suggestion
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const r = computeSplit(total, value.people, value.mode, value.includeMe);
   const set = (p: Partial<SplitState>) => onChange({ ...value, ...p });
 
-  // People: anyone in past splits / expected money (shown as quick chips). Entry parties (shops too) only match while typing.
-  const people = useMemo(() => {
-    const c = new Map<string, { name: string; n: number }>();
-    for (const e of expected) { const k = norm(e.party); if (!k || isMe(e.party)) continue; const x = c.get(k) ?? { name: e.party, n: 0 }; x.n++; c.set(k, x); }
-    return [...c.values()].sort((a, b) => b.n - a.n).map((x) => x.name);
-  }, [expected]);
-  const known = useMemo(() => {
-    const count = new Map<string, { name: string; n: number }>();
-    const add = (name: string, w: number) => {
-      for (const part of name.split(/,| and | & /)) {
-        const t = part.trim(); const k = norm(t);
-        if (!k || k.length < 2 || isMe(t)) continue;
-        const c = count.get(k) ?? { name: t, n: 0 }; c.n += w; count.set(k, c);
-      }
-    };
-    expected.forEach((e) => add(e.party, 3));
-    entries.forEach((e) => e.type !== "Internal Transfer" && e.party && add(e.party, 1));
-    return [...count.values()].sort((a, b) => b.n - a.n).map((c) => c.name);
-  }, [entries, expected]);
+  // Same name list and matching as the To/From box and the Expected form.
+  const index = usePartyIndex();
   const inSplit = new Set(value.people.map((p) => norm(p.name)));
-  const quick = people.filter((n) => !inSplit.has(norm(n))).slice(0, 8);
-  const sugg = focus && q.trim() ? known.filter((n) => !inSplit.has(norm(n)) && (!q.trim() || norm(n).split(" ").some((w) => w.startsWith(norm(q))) || norm(n).includes(norm(q)))).slice(0, 6) : [];
+  const quick = suggestParty(index, "").map((s) => s.label).filter((n) => !inSplit.has(norm(n)));
+  const sugg = focus && q.trim() ? suggestParty(index, q).map((s) => s.label).filter((n) => !inSplit.has(norm(n))) : [];
 
   const addPerson = (name: string) => {
     const n = name.trim().replace(/,$/, "").trim();
@@ -80,11 +62,11 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
           <Icon n="plus" />
           <input ref={input} aria-label="Add a person" placeholder={n ? "Add another person" : "Add people: type a name, press Enter"} value={q}
             onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
-            onChange={(e) => { const v = e.target.value; if (v.endsWith(",")) addPerson(v); else { setQ(v); setActive(0); } }}
+            onChange={(e) => { const v = e.target.value; if (v.endsWith(",")) addPerson(v); else { setQ(v); setActive(0); setMoved(false); } }}
             onKeyDown={(e) => {
-              if (e.key === "ArrowDown" && sugg.length) { e.preventDefault(); setActive((a) => Math.min(a + 1, sugg.length - 1)); }
-              else if (e.key === "ArrowUp" && sugg.length) { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-              else if (e.key === "Enter") { e.preventDefault(); if (q.trim()) addPerson(sugg.length && active < sugg.length && norm(sugg[active]).startsWith(norm(q)) ? sugg[active] : q); else if (sugg[active]) addPerson(sugg[active]); }
+              if (e.key === "ArrowDown" && sugg.length) { e.preventDefault(); setMoved(true); setActive((a) => Math.min(a + 1, sugg.length - 1)); }
+              else if (e.key === "ArrowUp" && sugg.length) { e.preventDefault(); setMoved(true); setActive((a) => Math.max(a - 1, 0)); }
+              else if (e.key === "Enter") { e.preventDefault(); if (q.trim()) addPerson(moved && sugg[active] ? sugg[active] : sugg.find((n) => norm(n) === norm(q)) ?? q); else if (sugg[active]) addPerson(sugg[active]); }
               else if (e.key === "Backspace" && !q && n && !locked.get(value.people[n - 1].id ?? "")) removePerson(n - 1);
             }} />
         </div>
@@ -93,7 +75,7 @@ export function SplitEditor({ total, value, onChange, onRemove, locked, payer }:
         {(sugg.length > 0 || (focus && q.trim())) && <div className="split-sugg" role="listbox" aria-label="People">
           {sugg.map((s, i) => <div key={s} role="option" aria-selected={i === active} className={`opt ${i === active ? "on" : ""}`} onMouseDown={(e) => { e.preventDefault(); addPerson(s); }}>
             <Avatar name={s} /><div>{s}</div><div className="r">add</div></div>)}
-          {q.trim() && !known.some((k) => norm(k) === norm(q)) && <div className="opt new" onMouseDown={(e) => { e.preventDefault(); addPerson(q); }}><Icon n="plus" /><div>Add “{q.trim()}”</div></div>}
+          {q.trim() && !index.some((k) => k.key === norm(q)) && <div className="opt new" onMouseDown={(e) => { e.preventDefault(); addPerson(q); }}><Icon n="plus" /><div>Add “{q.trim()}”</div></div>}
         </div>}
       </div>
 

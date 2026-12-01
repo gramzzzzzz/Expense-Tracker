@@ -372,6 +372,56 @@ print(json.dumps([[str(c) if c is not None else "" for c in r] for r in ws.iter_
   }
   await p.setViewportSize({ width: 390, height: 844 });
 
+  // ================= One shared, live name list for To/From, split people and Expected =================
+  await p.goto(BASE + "/#/expected");
+  await p.getByRole("button", { name: "Expect money" }).click();
+  await p.getByLabel("Amount", { exact: true }).fill("120");
+  await p.locator("#eparty").fill("Ishaan Rao");
+  await p.getByRole("button", { name: "Add", exact: true }).click();
+  await p.waitForTimeout(300);
+  await p.goto(BASE + `/#/month/${month}`);
+  await openForm(p);
+  await p.locator("#party").fill("Ish");
+  check(/Ishaan Rao/.test(await p.locator(".sugg").innerText().catch(() => "")), "a name added in Expected is suggested in the new-entry To/From box");
+  await p.locator("#comments").click();
+  await p.getByLabel("Amount", { exact: true }).fill("300");
+  await p.locator("#party").fill("Lunch Spot");
+  await p.locator("#comments").click();
+  await p.getByRole("button", { name: /Split with people/ }).click();
+  const sp = p.getByRole("group", { name: "Split this expense" });
+  await p.getByLabel("Add a person").fill("me");
+  check(!/\bMe\b|Myself/.test(await sp.locator(".split-sugg").innerText().catch(() => "")), "the split never suggests me");
+  await p.getByLabel("Add a person").fill("");
+  await addPeople(p, ["Tara Sen"]);
+  await saveNew(p);
+  await waitSynced(p);
+  await p.goto(BASE + "/#/expected");
+  await p.getByRole("button", { name: "Expect money" }).click();
+  await p.locator("#eparty").fill("Tar");
+  check(/Tara Sen/.test(await p.locator(".sugg").innerText().catch(() => "")), "a person first added in a split is suggested in the Expected form");
+  await p.locator("#eparty").fill("Lunch");
+  check(/Lunch Spot/.test(await p.locator(".sugg").innerText().catch(() => "")), "the Expected form also knows entry names (Lunch Spot)");
+  await p.keyboard.press("Escape");
+  const names = async (sel) => { await p.waitForTimeout(250); return p.locator(sel).evaluateAll((os) => os.filter((o) => !o.classList.contains("new")).map((o) => { const d = o.children[1]; return (d.firstElementChild || d).textContent.trim(); })); };
+  const lists = {};
+  for (const q of ["k", "Me", "ish", "zo"]) {
+    await p.goto(BASE + "/#/expected");
+    await p.getByRole("button", { name: "Expect money" }).click();
+    await p.locator("#eparty").fill(q);
+    const ex = await names(".sugg .opt");
+    await p.keyboard.press("Escape");
+    await p.goto(BASE + `/#/month/${month}`);
+    await openForm(p);
+    await p.locator("#party").fill(q);
+    const en = await names("#party-list .opt");
+    await p.locator("#comments").click();
+    await p.getByRole("button", { name: /Split with people/ }).click();
+    await p.getByLabel("Add a person").fill(q);
+    const sp2 = await names(".split-sugg .opt");
+    await p.keyboard.press("Escape");
+    check(JSON.stringify(en) === JSON.stringify(ex) && JSON.stringify(en) === JSON.stringify(sp2) && (q === "zo" || en.length > 0), `typing “${q}” gives the same list in the entry, split and Expected boxes (${en.join(", ")} | ${sp2.join(", ")} | ${ex.join(", ")})`);
+  }
+
   check(!errors.length, `no page errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await browser.close();
   console.log(failures ? `${failures} check(s) failed` : "all checks passed");
