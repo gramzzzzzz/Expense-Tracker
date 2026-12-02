@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import RedirectResponse, FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.auth import (COOKIE, LoginLimiter, check_password, client_ip, hash_password, make_token, read_token,
@@ -69,6 +69,12 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "dbId": repo.db_id(), "setup": repo.kv_get("login_hash") is not None}
+
+    @app.get("/api/reauth", include_in_schema=False)
+    def reauth():
+        # "Sign in again" opens this as a full page load. The service worker never serves /api/, so the request
+        # really reaches the network, where a login proxy (Authelia) can redirect to its sign-in page and come back here.
+        return RedirectResponse("/", status_code=303)
 
     @app.get("/api/auth/status")
     def status(request: Request):

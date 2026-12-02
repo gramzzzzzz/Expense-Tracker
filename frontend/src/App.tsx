@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { signInAgain } from "./sync/engine";
 import { db, getMeta, setMeta, type Entry } from "./data/db";
 import { authStatus, logout } from "./api";
 import { startSync, subscribe, syncNow, getStatus } from "./sync/engine";
@@ -189,7 +190,7 @@ export function App({ updateReady, applyUpdate }: { updateReady: boolean; applyU
           <SyncPill onClick={() => setOverlay("sync")} />
         </header>
         {sync.state === "proxy" && <div className="banner">Your login session (Authelia) expired. Entries are saved on this device and sync after you sign in again.
-          <button onClick={() => location.reload()}>Sign in again</button></div>}
+          <button onClick={signInAgain}>Sign in again</button></div>}
         {sync.state === "signin" && <div className="banner">Your session expired. Entries are saved on this device and will sync after you sign in.
           <button onClick={() => setOverlay("signin")}>Sign in</button></div>}
         {iosHint && <div className="banner">On iPhone, add Ledger to your Home Screen (Share → Add to Home Screen). In a Safari tab, iOS may clear offline data after 7 days without use.

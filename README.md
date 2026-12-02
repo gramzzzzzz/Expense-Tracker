@@ -97,8 +97,11 @@ newer data, the server doesn't have it, and it is never re-sent. Pick one of the
 ## Behind Authelia (or another login proxy)
 
 * **Session expiry:** when the proxy's session ends, sync requests get its redirect or 401 instead of the app. The
-  app recognises both and shows "Your login session expired · Sign in again", which reloads the page through the
-  proxy's login. Entries stay queued on the device meanwhile. The app's own login (90 days) is separate.
+  app recognises both and shows "Your login session expired · Sign in again", which opens `/api/reauth`.
+  A plain reload would be answered by the service worker from the device cache and never reach the proxy (that was
+  the old bug; on phones there is no Ctrl+Shift+R). The service worker never handles `/api/`, so this load goes to the
+  network, Authelia redirects to its sign-in page, then back to `/api/reauth`, which redirects to `/`. Keep `/api`
+  protected by Authelia (don't bypass it), or the button has nothing to trigger. Entries stay queued on the device meanwhile. The app's own login (90 days) is separate.
 * **Set in Authelia for this site:** a long `remember_me` session and a generous `inactivity`, so trips aren't
   interrupted. Defaults are short.
 * **Installing:** the manifest is requested with cookies (`crossorigin="use-credentials"`). If installing still fails,
@@ -121,6 +124,7 @@ ET_DATA_DIR=/tmp/et ET_STATIC_DIR=$PWD/frontend/dist PYTHONPATH=backend .venv/bi
 node frontend/e2e/offline.e2e.cjs     # needs a fresh data dir; PLAYWRIGHT=<path to playwright> BASE=...
 node frontend/e2e/expected.e2e.cjs    # fresh data dir: splits and expected money end to end, checked against the server
 node frontend/e2e/insights.e2e.cjs    # fresh data dir: Insights numbers vs the server data, drill-down, at 1440 and 390 px
+node frontend/e2e/reauth.e2e.cjs      # fake Authelia in front: python frontend/e2e/fake_authelia.py 8098 8099 /tmp/authelia-expired; BASE=http://127.0.0.1:8098
 node frontend/e2e/names.e2e.cjs       # fresh data dir: picking a name that exists only in Expected in a new entry, at 390 and 1440 px
 ```
 

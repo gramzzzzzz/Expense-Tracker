@@ -1,4 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
+import { signInAgain } from "../sync/engine";
 import { db } from "../data/db";
 import { useSync } from "../data/hooks";
 import { resolveRejected, syncNow } from "../sync/engine";
@@ -53,7 +54,7 @@ export function SyncPanel({ onClose, onSignIn }: { onClose: () => void; onSignIn
         </div></div>
       {s.state === "proxy" && <div className="muted ssub" style={{ margin: "8px 2px" }}>The login page in front of the app (e.g. Authelia) needs you to sign in again. Your entries are safe on this device and sync right after.</div>}
       {s.state === "proxy"
-        ? <button className="save" onClick={() => location.reload()}>Sign in again</button>
+        ? <button className="save" onClick={signInAgain}>Sign in again</button>
         : s.state === "signin"
         ? <button className="save" onClick={onSignIn}>Sign in</button>
         : <button className="save" disabled={s.state === "syncing"} onClick={() => void syncNow()}>{s.state === "syncing" ? "Syncing…" : "Sync now"}</button>}

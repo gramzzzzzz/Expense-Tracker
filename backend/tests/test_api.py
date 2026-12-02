@@ -34,3 +34,10 @@ def test_headers(authed):
 def test_too_old_client(authed):
     r = authed.post("/api/sync", json={"deviceId": "d1", "schema": 0}, headers=H)
     assert r.status_code == 426
+
+
+def test_reauth_redirects_home_without_a_session(client):
+    # "Sign in again" opens /api/reauth; it must not need the app's own login, and must lead back to the app.
+    r = client.get("/api/reauth", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert r.headers["cache-control"] == "no-store"

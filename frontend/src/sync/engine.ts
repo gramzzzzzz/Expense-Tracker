@@ -44,6 +44,11 @@ export async function refreshPending() {
 class AuthNeeded extends Error {}
 /** A login proxy in front of the app (Authelia, Cloudflare Access) wants the user to sign in again. */
 class ProxyAuthNeeded extends Error {}
+/**
+ * Leave the app for a page the service worker never serves, so the login proxy gets a real request and can show its
+ * sign-in page. A plain reload doesn't work: the service worker answers it from the cache, even on phones.
+ */
+export const signInAgain = () => location.assign("/api/reauth");
 class Unreachable extends Error {}
 
 async function post(body: unknown): Promise<any> {
